@@ -35,7 +35,9 @@ class TestSampleRejectionReason(IntegrationTestCase):
 		doc = self.make_reason("insufficient_volume")
 		self.assertEqual(doc.reason_code, "INSUFFICIENT_VOLUME")
 		self.assertEqual(doc.name, "INSUFFICIENT_VOLUME")
-		self.assertEqual(frappe.db.get_value(DOCTYPE, "INSUFFICIENT_VOLUME", "reason_code"), "INSUFFICIENT_VOLUME")
+		self.assertEqual(
+			frappe.db.get_value(DOCTYPE, "INSUFFICIENT_VOLUME", "reason_code"), "INSUFFICIENT_VOLUME"
+		)
 
 	def test_empty_or_whitespace_reason_code_is_rejected(self):
 		for value in ("", "   ", "\t\n"):
