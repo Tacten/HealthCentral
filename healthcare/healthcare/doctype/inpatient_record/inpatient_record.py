@@ -387,18 +387,9 @@ def create_inpatient_record(admission_order):
 		inpatient_record.therapy_plan = encounter.therapy_plan
 		set_ip_child_records(inpatient_record, "therapies", encounter.therapies)
 
-	insurance_policy = encounter.get("insurance_policy")
-	if not insurance_policy and encounter.get("appointment"):
-		insurance_policy = frappe.db.get_value(
-			"Patient Appointment", encounter.appointment, "insurance_policy"
-		)
-	if insurance_policy:
-		policy_patient = frappe.db.get_value(
-			"Patient Insurance Policy", insurance_policy, "patient"
-		)
-		if policy_patient != admission_order["patient"]:
-			insurance_policy = None
-	inpatient_record.insurance_policy = insurance_policy
+	inpatient_record.insurance_policy = get_encounter_insurance_policy(
+		encounter, admission_order["patient"]
+	)
 	inpatient_record.status = "Admission Scheduled"
 	inpatient_record.save(ignore_permissions=True)
 	return inpatient_record.name
@@ -1006,3 +997,28 @@ def get_order_details(doc, template_doc, line_item, ip_name, medication_request=
 	order.update({"order_description": description})
 
 	return order
+
+
+def get_encounter_insurance_policy(encounter, patient):
+	insurance_policy = None
+	if encounter.meta.has_field("insurance_policy"):
+		insurance_policy = encounter.get("insurance_policy") or frappe.db.get_value(
+			"Patient Encounter", encounter.name, "insurance_policy"
+		)
+
+	appointment = encounter.get("appointment")
+	if not insurance_policy and appointment and frappe.get_meta("Patient Appointment").has_field(
+		"insurance_policy"
+	):
+		insurance_policy = frappe.db.get_value(
+			"Patient Appointment", appointment, "insurance_policy"
+		)
+
+	if not insurance_policy:
+		return None
+
+	policy_patient = frappe.db.get_value("Patient Insurance Policy", insurance_policy, "patient")
+	if policy_patient != patient:
+		return None
+
+	return insurance_policy
