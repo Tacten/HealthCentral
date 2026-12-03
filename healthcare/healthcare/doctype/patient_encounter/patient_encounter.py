@@ -40,6 +40,9 @@ class PatientEncounter(Document):
 			self.status = "Ordered"
 
 	def validate_insurance_policy(self):
+		if not self.meta.has_field("insurance_policy"):
+			return
+
 		if not self.patient:
 			return
 

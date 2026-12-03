@@ -8,6 +8,7 @@ from frappe.utils.make_random import get_random
 
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	admit_patient,
+	create_inpatient_record,
 	discharge_patient,
 	get_unbilled_inpatient_docs,
 	schedule_discharge,
@@ -226,6 +227,27 @@ class TestInpatientRecord(HealthcareTestSuite):
 		self.assertEqual(
 			"Vacant", frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status")
 		)
+
+	def test_schedule_inpatient_from_encounter_without_insurance_policy(self):
+		frappe.db.sql("""delete from `tabInpatient Record` where patient like '_Test Patient%'""")
+		encounter = create_patient_encounter()
+		admission_order = {
+			"patient": encounter.patient,
+			"admission_encounter": encounter.name,
+			"referring_practitioner": encounter.practitioner,
+			"company": encounter.company,
+			"medical_department": encounter.medical_department,
+			"primary_practitioner": encounter.practitioner,
+			"admission_ordered_for": today(),
+			"admission_service_unit_type": "Inpatient Service Unit",
+			"expected_length_of_stay": 1,
+		}
+
+		ip_name = create_inpatient_record(admission_order)
+		self.assertTrue(ip_name)
+		ip_record = frappe.get_doc("Inpatient Record", ip_name)
+		self.assertEqual(ip_record.status, "Admission Scheduled")
+		self.assertFalse(ip_record.insurance_policy)
 
 	def test_validate_overlap_admission(self):
 		frappe.db.sql("""delete from `tabInpatient Record`""")
