@@ -2,6 +2,8 @@
 # See license.txt
 
 
+from unittest.mock import patch
+
 import frappe
 from frappe.tests import IntegrationTestCase
 
@@ -75,6 +77,28 @@ class TestPatientEncounter(IntegrationTestCase):
 					"gender": gender_f.gender,
 				}
 			)
+
+	def test_validate_insurance_policy_when_field_missing_from_meta(self):
+		encounter = frappe.get_doc(
+			{
+				"doctype": "Patient Encounter",
+				"patient": self.patient_male.name,
+				"practitioner": self.practitioner.name,
+				"appointment_type": create_appointment_type().name,
+			}
+		)
+		encounter.insert()
+
+		original_has_field = encounter.meta.has_field
+
+		def has_field_without_insurance(fieldname):
+			if fieldname == "insurance_policy":
+				return False
+			return original_has_field(fieldname)
+
+		with patch.object(encounter.meta, "has_field", has_field_without_insurance):
+			encounter.validate_insurance_policy()
+			encounter.save()
 
 	def test_patient_change_clears_insurance_policy(self):
 		from healthcare.healthcare.doctype.patient_insurance_policy.test_patient_insurance_policy import (

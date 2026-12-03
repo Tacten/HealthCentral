@@ -2,6 +2,8 @@
 # See license.txt
 
 
+from unittest.mock import patch
+
 import frappe
 from frappe.utils import add_to_date, flt, now_datetime, nowtime, today
 from frappe.utils.make_random import get_random
@@ -10,6 +12,7 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	admit_patient,
 	create_inpatient_record,
 	discharge_patient,
+	get_encounter_insurance_policy,
 	get_unbilled_inpatient_docs,
 	schedule_discharge,
 )
@@ -228,7 +231,16 @@ class TestInpatientRecord(HealthcareTestSuite):
 			"Vacant", frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status")
 		)
 
-	def test_schedule_inpatient_from_encounter_without_insurance_policy(self):
+	def test_get_encounter_insurance_policy_when_field_missing_from_meta(self):
+		encounter = create_patient_encounter()
+		wrapped = EncounterWithoutInsuranceField(frappe.get_doc("Patient Encounter", encounter.name))
+
+		with self.assertRaises(AttributeError):
+			wrapped.insurance_policy
+
+		self.assertIsNone(get_encounter_insurance_policy(wrapped, encounter.patient))
+
+	def test_schedule_inpatient_when_encounter_has_no_insurance_policy_field(self):
 		frappe.db.sql("""delete from `tabInpatient Record` where patient like '_Test Patient%'""")
 		encounter = create_patient_encounter()
 		admission_order = {
@@ -243,7 +255,17 @@ class TestInpatientRecord(HealthcareTestSuite):
 			"expected_length_of_stay": 1,
 		}
 
-		ip_name = create_inpatient_record(admission_order)
+		real_get_doc = frappe.get_doc
+
+		def get_doc_without_encounter_insurance(doctype, name=None, **kwargs):
+			doc = real_get_doc(doctype, name, **kwargs)
+			if doctype == "Patient Encounter" and name == encounter.name:
+				return EncounterWithoutInsuranceField(doc)
+			return doc
+
+		with patch.object(frappe, "get_doc", side_effect=get_doc_without_encounter_insurance):
+			ip_name = create_inpatient_record(admission_order)
+
 		self.assertTrue(ip_name)
 		ip_record = frappe.get_doc("Inpatient Record", ip_name)
 		self.assertEqual(ip_record.status, "Admission Scheduled")
@@ -391,6 +413,36 @@ def setup_inpatient_settings(key, value):
 	settings = frappe.get_single("Healthcare Settings")
 	settings.set(key, value)
 	settings.save()
+
+
+class EncounterWithoutInsuranceField:
+	"""Patient Encounter proxy for DocTypes that omit insurance_policy."""
+
+	def __init__(self, encounter):
+		object.__setattr__(self, "_encounter", encounter)
+
+	def __getattr__(self, name):
+		if name == "insurance_policy":
+			raise AttributeError(
+				"'PatientEncounter' object has no attribute 'insurance_policy'"
+			)
+		return getattr(object.__getattribute__(self, "_encounter"), name)
+
+	@property
+	def meta(self):
+		encounter = object.__getattribute__(self, "_encounter")
+		original_meta = encounter.meta
+
+		class MetaProxy:
+			def has_field(self, fieldname):
+				if fieldname == "insurance_policy":
+					return False
+				return original_meta.has_field(fieldname)
+
+			def __getattr__(self, name):
+				return getattr(original_meta, name)
+
+		return MetaProxy()
 
 
 def create_inpatient(patient):
