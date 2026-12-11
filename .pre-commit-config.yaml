@@ -678,6 +678,7 @@ repos:
     rev: v2.7.3  # Use the latest stable pip-audit tag
     hooks:
       - id: pip-audit
+        additional_dependencies: ["filelock>=4.3.0"]
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.15.18
