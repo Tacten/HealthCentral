@@ -1,7 +1,7 @@
 # Bed Management — Master Traceability Register
 
 **Purpose:** Single register linking BED IDs, phases, epics, user stories, acceptance criteria sources, and grooming decisions.  
-**Status:** Version 1.0 — aligns with BA-final functional spec; U-13 pending with Atul only; U-11 in ADR 0002.  
+**Status:** Version 1.0 — aligns with BA-final functional spec; GitHub Issues (U-13); U-11 in ADR 0002.  
 **Level 2 / Level 3 Word sources:** Unchanged on disk.
 
 ## How to use
@@ -41,11 +41,9 @@ See [requirements-refinement-addendum.md](./requirements-refinement-addendum.md)
 
 Documented in [ADR 0002](../adr/0002-bed-management-fhir-mapping.md) and functional spec §15. Workflows stay Frappe-authoritative; live Medplum sync is Future (BED-164).
 
-## Pending discussion (Atul)
+## Issue tracker (U-13)
 
-| Item | Notes |
-| --- | --- |
-| **U-13** Issue tracker (Plane vs GitHub) | Confirm with Atul; no ticket publish until chosen |
+GitHub Issues on `Tacten/HealthCentral` — see [docs/agents/issue-tracker.md](../agents/issue-tracker.md). Programme epic: [#328](https://github.com/Tacten/HealthCentral/issues/328).
 
 ## Register export
 
