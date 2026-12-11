@@ -17,6 +17,7 @@
   "service_unit_capacity",
   "inpatient_occupancy",
   "occupancy_status",
+  "operational_readiness",
   "column_break_9",
   "company",
   "warehouse",
@@ -125,6 +126,15 @@
    "no_copy": 1,
    "options": "Vacant\nOccupied",
    "read_only": 1
+  },
+  {
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "default": "Vacant",
+   "description": "Whether the bed may be offered for allocation (separate from physical occupancy on the stay).",
+   "fieldname": "operational_readiness",
+   "fieldtype": "Select",
+   "label": "Operational Readiness",
+   "options": "Vacant\nReady for allocation\nReserved\nCleaning\nMaintenance\nBlocked\nHeld for return"
   },
   {
    "fieldname": "column_break_9",
