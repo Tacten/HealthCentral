@@ -40,7 +40,7 @@ Read it as in **Read an issue** above.
 
 ## Bed Management programme
 
-Delivery epic: [#328](https://github.com/Tacten/HealthCentral/issues/328). Issue index mirror: [`docs/bed-management/ISSUE-INDEX.md`](./ISSUE-INDEX.md).
+Delivery epic: [#328](https://github.com/Tacten/HealthCentral/issues/328). Issue index: [`docs/bed-management/ISSUE-INDEX.md`](../bed-management/ISSUE-INDEX.md).
 
 ## Wayfinding operations
 
