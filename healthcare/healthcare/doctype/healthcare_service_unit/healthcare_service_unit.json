@@ -18,6 +18,7 @@
   "inpatient_occupancy",
   "occupancy_status",
   "operational_readiness",
+  "operational_readiness_change_reason",
   "column_break_9",
   "company",
   "warehouse",
@@ -134,7 +135,16 @@
    "fieldname": "operational_readiness",
    "fieldtype": "Select",
    "label": "Operational Readiness",
-   "options": "Vacant\nReady for allocation\nReserved\nCleaning\nMaintenance\nBlocked\nHeld for return"
+   "options": "Vacant\nReady for allocation\nReserved\nCleaning\nMaintenance\nBlocked\nHeld for return",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "description": "Required when blocking or unblocking a bed. Cleared after the change is saved.",
+   "fieldname": "operational_readiness_change_reason",
+   "fieldtype": "Small Text",
+   "label": "Operational Readiness Reason",
+   "permlevel": 1
   },
   {
    "fieldname": "column_break_9",
@@ -294,6 +304,12 @@
    "report": 1,
    "role": "Healthcare Administrator",
    "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "role": "Healthcare Administrator",
    "write": 1
   },
   {

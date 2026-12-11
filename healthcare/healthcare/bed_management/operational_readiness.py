@@ -29,6 +29,8 @@ PROTECTED_STATES = frozenset({RESERVED, HELD_FOR_RETURN})
 
 VACANT_READY = (VACANT, READY)
 
+OPERATIONAL_READINESS_ADMIN_ROLES = ("Healthcare Administrator", "System Manager")
+
 
 def _build_allowed_transitions() -> set[tuple[str, str]]:
 	allowed: set[tuple[str, str]] = set()
@@ -77,6 +79,52 @@ def validate_transition(from_state: str, to_state: str) -> None:
 		)
 
 
+def transition_requires_reason(from_state: str, to_state: str) -> bool:
+	return BLOCKED in (from_state, to_state)
+
+
+def validate_transition_reason(from_state: str, to_state: str, reason: str | None) -> None:
+	if from_state == to_state:
+		return
+	if transition_requires_reason(from_state, to_state) and not (reason or "").strip():
+		frappe.throw(
+			_("A reason is required when blocking or unblocking a bed."),
+			title=_("Reason Required"),
+		)
+
+
+def validate_state_for_physical_occupancy(service_unit: str, state: str) -> None:
+	if state not in VACANT_READY:
+		return
+	if has_active_physical_occupancy(service_unit):
+		frappe.throw(
+			_(
+				"Cannot set operational readiness to {0} while a patient is physically present in this bed."
+			).format(frappe.bold(state)),
+			title=_("Patient Physically Present"),
+		)
+
+
+def user_may_edit_operational_readiness() -> bool:
+	if getattr(frappe.flags, "via_operational_readiness_transition", False):
+		return True
+	roles = set(frappe.get_roles())
+	return bool(roles.intersection(OPERATIONAL_READINESS_ADMIN_ROLES))
+
+
+def assert_user_may_edit_operational_readiness() -> None:
+	if user_may_edit_operational_readiness():
+		return
+	frappe.throw(
+		_("Only Healthcare Administrators may change operational readiness on this form."),
+		frappe.PermissionError,
+	)
+
+
+def is_inpatient_bed(service_unit: str) -> bool:
+	return bool(frappe.db.get_value("Healthcare Service Unit", service_unit, "inpatient_occupancy"))
+
+
 def get_allocatable_operational_states() -> frozenset[str]:
 	if frappe.db.get_single_value("Healthcare Settings", "bed_restrict_allocatable_to_vacant"):
 		return frozenset({VACANT})
@@ -98,6 +146,9 @@ def is_operational_state_allocatable(state: str) -> bool:
 
 
 def is_bed_in_open_allocatable_pool(service_unit: str, *, operational_state: str | None = None) -> bool:
+	if not is_inpatient_bed(service_unit):
+		return False
+
 	if operational_state is None:
 		operational_state = frappe.db.get_value(
 			"Healthcare Service Unit", service_unit, "operational_readiness"
@@ -116,6 +167,25 @@ def is_bed_in_open_allocatable_pool(service_unit: str, *, operational_state: str
 		return False
 
 	return True
+
+
+def validate_operational_readiness_update(
+	service_unit: str,
+	from_state: str,
+	to_state: str,
+	reason: str | None = None,
+	*,
+	check_permission: bool = True,
+) -> None:
+	if from_state == to_state:
+		return
+
+	if check_permission:
+		assert_user_may_edit_operational_readiness()
+
+	validate_transition(from_state, to_state)
+	validate_transition_reason(from_state, to_state, reason)
+	validate_state_for_physical_occupancy(service_unit, to_state)
 
 
 def record_status_history(
@@ -145,9 +215,17 @@ def transition_operational_readiness(service_unit: str, new_state: str, reason: 
 		frappe.throw(_("Operational readiness applies only to inpatient beds."))
 
 	from_state = doc.operational_readiness or VACANT
-	validate_transition(from_state, new_state)
+	reason = (reason or "").strip() or None
+	validate_operational_readiness_update(
+		service_unit,
+		from_state,
+		new_state,
+		reason,
+		check_permission=False,
+	)
 
 	doc.operational_readiness = new_state
+	doc.flags.via_operational_readiness_transition = True
 	doc.flags.transition_reason = reason
 	doc.save()
 

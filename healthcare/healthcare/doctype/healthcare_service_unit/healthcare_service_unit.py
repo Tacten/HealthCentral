@@ -13,7 +13,7 @@ from frappe.utils.nestedset import NestedSet
 from healthcare.healthcare.bed_management.operational_readiness import (
 	VACANT,
 	record_status_history,
-	validate_transition,
+	validate_operational_readiness_update,
 )
 
 # Group warehouse under which one warehouse per inpatient bed is created.
@@ -59,6 +59,7 @@ class HealthcareServiceUnit(NestedSet):
 			self.service_unit_capacity = 0
 			self.occupancy_status = ""
 			self.operational_readiness = ""
+			self.operational_readiness_change_reason = ""
 			self.service_unit_type = ""
 		elif self.service_unit_type != "":
 			service_unit_type = frappe.get_doc("Healthcare Service Unit Type", self.service_unit_type)
@@ -72,6 +73,7 @@ class HealthcareServiceUnit(NestedSet):
 				self.operational_readiness = VACANT
 			if not self.inpatient_occupancy:
 				self.operational_readiness = ""
+				self.operational_readiness_change_reason = ""
 
 			if service_unit_type.overlap_appointments:
 				self.overlap_appointments = True
@@ -99,11 +101,21 @@ class HealthcareServiceUnit(NestedSet):
 			return
 
 		old_state = previous.operational_readiness or VACANT
-		new_state = self.operational_readiness
+		new_state = self.operational_readiness or VACANT
 		if old_state == new_state:
 			return
 
-		validate_transition(old_state, new_state)
+		reason = (
+			getattr(self.flags, "transition_reason", None) or self.operational_readiness_change_reason or ""
+		).strip()
+		validate_operational_readiness_update(
+			self.name,
+			old_state,
+			new_state,
+			reason or None,
+			check_permission=not getattr(self.flags, "via_operational_readiness_transition", False),
+		)
+		self.flags.transition_reason = reason or None
 		self.flags.previous_operational_readiness = old_state
 
 	def write_operational_readiness_history(self):
@@ -124,6 +136,15 @@ class HealthcareServiceUnit(NestedSet):
 			new_state,
 			reason=getattr(self.flags, "transition_reason", None),
 		)
+		if self.operational_readiness_change_reason:
+			frappe.db.set_value(
+				"Healthcare Service Unit",
+				self.name,
+				"operational_readiness_change_reason",
+				"",
+				update_modified=False,
+			)
+			self.operational_readiness_change_reason = ""
 
 	def set_bed_warehouse(self):
 		"""Medication is transferred to the warehouse of the bed it was prescribed
