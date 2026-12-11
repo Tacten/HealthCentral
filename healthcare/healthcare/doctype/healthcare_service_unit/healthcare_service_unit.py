@@ -10,6 +10,12 @@ from frappe.contacts.address_and_contact import load_address_and_contact
 from frappe.utils import cint, cstr
 from frappe.utils.nestedset import NestedSet
 
+from healthcare.healthcare.bed_management.operational_readiness import (
+	VACANT,
+	record_status_history,
+	validate_operational_readiness_update,
+)
+
 # Group warehouse under which one warehouse per inpatient bed is created.
 BED_WAREHOUSE_GROUP = "Inpatient Beds"
 
@@ -24,6 +30,7 @@ class HealthcareServiceUnit(NestedSet):
 	def validate(self):
 		self.set_service_unit_properties()
 		self.set_bed_warehouse()
+		self.validate_operational_readiness_change()
 
 	def autoname(self):
 		if self.company:
@@ -36,6 +43,7 @@ class HealthcareServiceUnit(NestedSet):
 	def on_update(self):
 		super().on_update()
 		self.validate_one_root()
+		self.write_operational_readiness_history()
 
 	def on_trash(self):
 		if self.flags.on_trash_company:
@@ -50,6 +58,8 @@ class HealthcareServiceUnit(NestedSet):
 			self.inpatient_occupancy = False
 			self.service_unit_capacity = 0
 			self.occupancy_status = ""
+			self.operational_readiness = ""
+			self.operational_readiness_change_reason = ""
 			self.service_unit_type = ""
 		elif self.service_unit_type != "":
 			service_unit_type = frappe.get_doc("Healthcare Service Unit Type", self.service_unit_type)
@@ -58,6 +68,12 @@ class HealthcareServiceUnit(NestedSet):
 
 			if self.inpatient_occupancy and self.occupancy_status != "":
 				self.occupancy_status = "Vacant"
+
+			if self.inpatient_occupancy and not self.operational_readiness:
+				self.operational_readiness = VACANT
+			if not self.inpatient_occupancy:
+				self.operational_readiness = ""
+				self.operational_readiness_change_reason = ""
 
 			if service_unit_type.overlap_appointments:
 				self.overlap_appointments = True
@@ -71,6 +87,64 @@ class HealthcareServiceUnit(NestedSet):
 					_("Please set a valid Service Unit Capacity to enable Overlapping Appointments"),
 					title=_("Mandatory"),
 				)
+
+	def validate_operational_readiness_change(self):
+		if not cint(self.inpatient_occupancy):
+			return
+		if not self.operational_readiness:
+			self.operational_readiness = VACANT
+		if self.is_new():
+			return
+
+		previous = self.get_doc_before_save()
+		if not previous:
+			return
+
+		old_state = previous.operational_readiness or VACANT
+		new_state = self.operational_readiness or VACANT
+		if old_state == new_state:
+			return
+
+		reason = (
+			getattr(self.flags, "transition_reason", None) or self.operational_readiness_change_reason or ""
+		).strip()
+		validate_operational_readiness_update(
+			self.name,
+			old_state,
+			new_state,
+			reason or None,
+			check_permission=not getattr(self.flags, "via_operational_readiness_transition", False),
+		)
+		self.flags.transition_reason = reason or None
+		self.flags.previous_operational_readiness = old_state
+
+	def write_operational_readiness_history(self):
+		if not cint(self.inpatient_occupancy) or self.is_new():
+			return
+
+		old_state = getattr(self.flags, "previous_operational_readiness", None)
+		if old_state is None:
+			return
+
+		new_state = self.operational_readiness or VACANT
+		if old_state == new_state:
+			return
+
+		record_status_history(
+			self.name,
+			old_state,
+			new_state,
+			reason=getattr(self.flags, "transition_reason", None),
+		)
+		if self.operational_readiness_change_reason:
+			frappe.db.set_value(
+				"Healthcare Service Unit",
+				self.name,
+				"operational_readiness_change_reason",
+				"",
+				update_modified=False,
+			)
+			self.operational_readiness_change_reason = ""
 
 	def set_bed_warehouse(self):
 		"""Medication is transferred to the warehouse of the bed it was prescribed

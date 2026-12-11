@@ -34,6 +34,9 @@
   "medication_dose_lead_time",
   "manage_inpatient_medication_stock",
   "inpatient_settings_section",
+  "bed_management_settings_section",
+  "bed_restrict_allocatable_to_vacant",
+  "column_break_bed_mgmt",
   "allow_discharge_despite_unbilled_services",
   "allow_discharge_despite_pending_healthcare_services",
   "column_break_bkvx",
@@ -352,6 +355,22 @@
    "fieldname": "inpatient_settings_section",
    "fieldtype": "Section Break",
    "label": "Inpatient Settings"
+  },
+  {
+   "fieldname": "bed_management_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Management"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, only Vacant beds are in the open allocatable pool (default includes Ready for allocation).",
+   "fieldname": "bed_restrict_allocatable_to_vacant",
+   "fieldtype": "Check",
+   "label": "Restrict Allocatable Beds to Vacant Only"
+  },
+  {
+   "fieldname": "column_break_bed_mgmt",
+   "fieldtype": "Column Break"
   },
   {
    "default": "0",
