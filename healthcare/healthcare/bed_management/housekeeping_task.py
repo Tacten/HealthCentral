@@ -62,7 +62,7 @@ def assert_housekeeping_transition(previous_status: str | None, new_status: str)
 def user_may_assign_housekeeping_task(task) -> bool:
 	if set(frappe.get_roles()).intersection(HOUSEKEEPING_ASSIGN_ROLES):
 		return True
-	return HOUSEKEEPING_ROLE in frappe.get_roles() and task.status == "Open"
+	return HOUSEKEEPING_ROLE in frappe.get_roles() and task.status == "Open" and not task.assigned_to
 
 
 def user_may_verify_housekeeping_task() -> bool:

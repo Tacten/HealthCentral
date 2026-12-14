@@ -107,6 +107,20 @@ def validate_state_for_physical_occupancy(service_unit: str, state: str) -> None
 		)
 
 
+def validate_operational_task_guards(service_unit: str, from_state: str, to_state: str) -> None:
+	if from_state == to_state:
+		return
+
+	if from_state == CLEANING and to_state in VACANT_READY:
+		from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
+
+		if bed_has_open_housekeeping_task(service_unit):
+			frappe.throw(
+				_("Verify or complete the active housekeeping task before changing this bed from Cleaning."),
+				title=_("Cleaning In Progress"),
+			)
+
+
 def user_may_edit_operational_readiness() -> bool:
 	if getattr(frappe.flags, "via_operational_readiness_transition", False):
 		return True
@@ -278,6 +292,11 @@ def is_bed_in_open_allocatable_pool(
 	if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
 		return False
 
+	from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
+
+	if bed_has_open_housekeeping_task(service_unit):
+		return False
+
 	return True
 
 
@@ -297,6 +316,7 @@ def validate_operational_readiness_update(
 
 	validate_transition(from_state, to_state)
 	validate_transition_reason(from_state, to_state, reason)
+	validate_operational_task_guards(service_unit, from_state, to_state)
 	validate_state_for_physical_occupancy(service_unit, to_state)
 
 

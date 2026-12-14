@@ -10,6 +10,7 @@ from healthcare.healthcare.bed_management.housekeeping_task import (
 	assert_housekeeping_transition,
 	refresh_task_overdue,
 	task_due_by,
+	user_may_assign_housekeeping_task,
 )
 
 
@@ -31,6 +32,21 @@ class BedHousekeepingTask(Document):
 				_("Change housekeeping status using the action buttons."),
 				title=_("Use Housekeeping Actions"),
 			)
+
+		if previous and previous.service_unit != self.service_unit:
+			frappe.throw(
+				_("The linked bed cannot be changed on a housekeeping task."),
+				title=_("Bed Locked"),
+			)
+
+		if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
+			if not getattr(self.flags, "via_housekeeping_lifecycle", False):
+				frappe.throw(
+					_("Assign housekeeping work using the action buttons."),
+					title=_("Use Housekeeping Actions"),
+				)
+			if not user_may_assign_housekeeping_task(previous):
+				frappe.throw(_("You cannot assign housekeeping tasks."), frappe.PermissionError)
 
 		assert_housekeeping_transition(previous.status if previous else None, self.status)
 

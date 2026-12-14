@@ -14,6 +14,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	CLEANING,
 	READY,
 	is_bed_in_open_allocatable_pool,
+	transition_operational_readiness,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, discharge_patient
@@ -108,6 +109,48 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		task = frappe.get_doc("Bed Housekeeping Task", task_name)
 		task.save()
 		self.assertEqual(1, task.is_overdue)
+
+	def test_cannot_leave_cleaning_while_housekeeping_task_active(self):
+		bed = create_beds("_Test HK Admin Bypass")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		frappe.set_user(HOUSEKEEPER)
+		assign_housekeeping_task(task_name)
+		start_housekeeping_cleaning(task_name)
+		complete_housekeeping_cleaning(task_name)
+		frappe.set_user("Administrator")
+
+		with self.assertRaises(frappe.ValidationError):
+			transition_operational_readiness(bed.name, READY)
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+	def test_housekeeper_cannot_reassign_assigned_task(self):
+		bed = create_beds("_Test HK Reassign")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		frappe.set_user("Administrator")
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.assigned_to = "Administrator"
+		task.status = "Assigned"
+		task.flags.via_housekeeping_lifecycle = True
+		task.save()
+
+		frappe.set_user(HOUSEKEEPER)
+		with self.assertRaises(frappe.PermissionError):
+			assign_housekeeping_task(task_name, HOUSEKEEPER)
+
+	def test_service_unit_cannot_change_after_create(self):
+		bed_a = create_beds("_Test HK Bed A")[0]
+		bed_b = create_beds("_Test HK Bed B")[0]
+		bed_a.operational_readiness = READY
+		bed_a.save()
+		task_name = self._discharge_to_cleaning(bed_a.name)
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.service_unit = bed_b.name
+		with self.assertRaises(frappe.ValidationError):
+			task.save()
 
 	def test_housekeeper_cannot_read_unrelated_inpatient_record(self):
 		bed = create_beds("_Test HK Chart")[0]
