@@ -129,11 +129,7 @@ def complete_procedure_reassignment(
 			inpatient_record=inpatient_record.name,
 		)
 		for row in inpatient_record.inpatient_occupancies:
-			if (
-				not row.left
-				and not row.transferred_for_procedure
-				and row.service_unit == home_bed
-			):
+			if not row.left and not row.transferred_for_procedure and row.service_unit == home_bed:
 				row.left = 1
 				row.check_out = check_in
 	return closed_procedure_units + home_beds

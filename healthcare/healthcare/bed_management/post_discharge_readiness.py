@@ -17,9 +17,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 
 def post_discharge_cleaning_required() -> bool:
 	"""When enabled, discharged beds enter Cleaning instead of immediate Ready/Vacant."""
-	return bool(
-		frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required")
-	)
+	return bool(frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required"))
 
 
 def release_target_after_discharge() -> str:
@@ -31,7 +29,9 @@ def release_target_after_discharge() -> str:
 def set_operational_readiness_after_discharge(
 	service_unit: str, *, inpatient_record: str | None = None
 ) -> None:
-	from_state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	from_state = (
+		frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	)
 	if post_discharge_cleaning_required():
 		to_state = CLEANING
 	else:
@@ -81,7 +81,9 @@ def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | N
 
 
 def mark_bed_ready_after_cleaning(service_unit: str) -> None:
-	from_state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	from_state = (
+		frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	)
 	if from_state != CLEANING:
 		return
 
