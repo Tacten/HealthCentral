@@ -217,20 +217,12 @@ class WardScope:
 			return False
 		if not self.restricted():
 			return True
-		bounds = frappe.db.get_value("Healthcare Service Unit", ward, ["lft", "rgt"], as_dict=True)
-		if not bounds:
-			return False
-		beds = frappe.get_all(
-			"Healthcare Service Unit",
-			filters={
-				"lft": [">=", bounds.lft],
-				"rgt": ["<=", bounds.rgt],
-				"is_group": 0,
-				"inpatient_occupancy": 1,
-			},
-			pluck="name",
-		)
-		return bool(set(beds).intersection(self.units()))
+		from healthcare.healthcare.api.bed_board import resolve_board_ward
+
+		for unit in self.assigned_units():
+			if resolve_board_ward(unit) == ward:
+				return True
+		return False
 
 	def assert_may_view_ward(self, ward: str) -> None:
 		if self.may_view_ward(ward):
