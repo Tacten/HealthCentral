@@ -369,6 +369,27 @@
    "label": "Restrict Allocatable Beds to Vacant Only"
   },
   {
+   "default": "0",
+   "description": "When enabled, gender suitability mismatches cannot be overridden at admit or transfer.",
+   "fieldname": "bed_suitability_hard_block_gender",
+   "fieldtype": "Check",
+   "label": "Hard Block Gender Suitability Mismatches"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, isolation suitability mismatches cannot be overridden at admit or transfer.",
+   "fieldname": "bed_suitability_hard_block_isolation",
+   "fieldtype": "Check",
+   "label": "Hard Block Isolation Suitability Mismatches"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, care level or bed category mismatches cannot be overridden at admit or transfer.",
+   "fieldname": "bed_suitability_hard_block_care_level",
+   "fieldtype": "Check",
+   "label": "Hard Block Care Level Suitability Mismatches"
+  },
+  {
    "fieldname": "column_break_bed_mgmt",
    "fieldtype": "Column Break"
   },
