@@ -1113,7 +1113,7 @@ def set_invoiced(item, method, ref_invoice=None):
 			if (
 				invoiced
 				and item.reference_dt == "Inpatient Occupancy"
-				and close_invoiced_open_occupancy(item.reference_dn)
+				and close_invoiced_open_occupancy(item.reference_dn, invoice_item=item)
 			):
 				pass
 			else:
