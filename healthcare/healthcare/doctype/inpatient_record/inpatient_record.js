@@ -317,7 +317,7 @@ let admit_patient_dialog = function (frm) {
 					? frappe.datetime.add_days(
 							frappe.datetime.now_datetime(),
 							frm.doc.expected_length_of_stay,
-					  )
+						)
 					: "",
 			},
 		],
@@ -897,13 +897,19 @@ function frappe_call_with_suitability_override({
 			callback: function (data) {
 				if (
 					data.exc &&
-					bed_suitability_server_messages_include_warning(data._server_messages)
+					bed_suitability_server_messages_include_warning(
+						data._server_messages,
+					)
 				) {
 					prompt_override(data._server_messages);
 					return;
 				}
 				if (!data.exc) {
-					if (data.message && typeof data.message === "object" && data.message.message) {
+					if (
+						data.message &&
+						typeof data.message === "object" &&
+						data.message.message
+					) {
 						frappe.msgprint({
 							message: data.message.message,
 							indicator: "green",
@@ -913,7 +919,9 @@ function frappe_call_with_suitability_override({
 				}
 			},
 			error: function (r) {
-				if (bed_suitability_server_messages_include_warning(r?._server_messages)) {
+				if (
+					bed_suitability_server_messages_include_warning(r?._server_messages)
+				) {
 					prompt_override(r._server_messages);
 				}
 			},
@@ -983,7 +991,9 @@ function frappe_call_with_discharge_barrier_override({ frm, freeze_message }) {
 			callback: function (data) {
 				if (
 					data.exc &&
-					discharge_barrier_server_messages_include_block(data._server_messages)
+					discharge_barrier_server_messages_include_block(
+						data._server_messages,
+					)
 				) {
 					prompt_override();
 					return;
@@ -993,7 +1003,9 @@ function frappe_call_with_discharge_barrier_override({ frm, freeze_message }) {
 				}
 			},
 			error: function (r) {
-				if (discharge_barrier_server_messages_include_block(r?._server_messages)) {
+				if (
+					discharge_barrier_server_messages_include_block(r?._server_messages)
+				) {
 					prompt_override();
 				}
 			},
