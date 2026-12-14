@@ -12,6 +12,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, transfer_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
+from healthcare.healthcare.utils import get_inpatient_services_to_invoice
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -112,6 +113,26 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 		self.assertEqual(
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed_b.name, "occupancy_status")
 		)
+
+	def test_active_occupancy_is_billable_before_checkout(self):
+		bed = create_beds("_Test Bill Active Occ")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+
+		patient = frappe.get_doc("Patient", frappe.get_list("Patient", pluck="name")[0])
+		ip_record = create_inpatient(patient.name)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+
+		occupancy_name = frappe.db.get_value(
+			"Inpatient Occupancy", {"service_unit": bed.name, "left": 0}, "name"
+		)
+		services = get_inpatient_services_to_invoice(patient, "_Test Company")
+		references = {
+			row["reference_name"] for row in services if row["reference_type"] == "Inpatient Occupancy"
+		}
+		self.assertIn(occupancy_name, references)
 
 	def test_admit_rejects_blocked_bed(self):
 		bed = create_beds("_Test Admit Blocked")[0]
