@@ -98,13 +98,10 @@ class TestBedSuitability(HealthcareTestSuite):
 		dest.bed_category = "ICU"
 		dest.save(ignore_permissions=True)
 
-		ward_type_name = frappe.db.get_value(
-			"Healthcare Service Unit Type",
-			source.service_unit_type,
-			"service_unit_type",
+		general_type = source.service_unit_type
+		frappe.db.set_value(
+			"Healthcare Service Unit Type", general_type, "expected_bed_category", "General"
 		)
-		general_type = frappe.db.exists("Healthcare Service Unit Type", {"service_unit_type": ward_type_name})
-		self.assertTrue(general_type)
 
 		patient = frappe.get_list("Patient", pluck="name")[0]
 		ip_record = create_inpatient(patient)

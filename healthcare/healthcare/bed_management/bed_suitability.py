@@ -66,16 +66,7 @@ def _expected_bed_category(inpatient_record) -> str | None:
 	admission_type = inpatient_record.admission_service_unit_type
 	if not admission_type:
 		return None
-	name = (
-		frappe.db.get_value("Healthcare Service Unit Type", admission_type, "service_unit_type") or ""
-	).upper()
-	if "ICU" in name:
-		return "ICU"
-	if "ISOLATION" in name:
-		return "Isolation"
-	if "STEP" in name:
-		return "Step-down"
-	return "General"
+	return frappe.db.get_value("Healthcare Service Unit Type", admission_type, "expected_bed_category")
 
 
 def _bed_attributes(service_unit: str) -> frappe._dict:
@@ -209,5 +200,6 @@ def record_bed_allocation_audit(
 
 @frappe.whitelist()
 def preview_bed_suitability(inpatient_record: str, service_unit: str) -> list[dict]:
+	frappe.has_permission("Inpatient Record", "read", inpatient_record, throw=True)
 	doc = frappe.get_doc("Inpatient Record", inpatient_record)
 	return [asdict(finding) for finding in evaluate_bed_suitability(doc, service_unit)]
