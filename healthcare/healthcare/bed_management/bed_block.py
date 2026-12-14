@@ -82,7 +82,7 @@ def assert_bed_available_for_reservation(service_unit: str) -> None:
 			title=_("Bed Not Available"),
 		)
 	state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
-	if state == BLOCKED:
+	if state in (BLOCKED, MAINTENANCE):
 		frappe.throw(bed_not_available_user_message(service_unit, state), title=_("Bed Not Available"))
 
 
@@ -155,8 +155,9 @@ def unblock_bed(service_unit: str, reason: str, target_state: str = VACANT) -> s
 
 
 @frappe.whitelist()
-def start_maintenance_hold(service_unit: str, reason: str) -> str:
+def start_maintenance_hold(service_unit: str, reason: str, expected_end_on: str | None = None) -> str:
 	"""Explicit maintenance entry — never uses Blocked as a substitute."""
-	frappe.only_for(OPERATIONAL_READINESS_ADMIN_ROLES)
-	reason = (reason or "").strip() or None
-	return transition_operational_readiness(service_unit, MAINTENANCE, reason)
+	from healthcare.healthcare.bed_management.bed_maintenance import start_bed_maintenance
+
+	start_bed_maintenance(service_unit, reason, expected_end_on=expected_end_on)
+	return frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or MAINTENANCE
