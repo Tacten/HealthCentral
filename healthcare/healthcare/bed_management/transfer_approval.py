@@ -65,12 +65,28 @@ def active_ward_bed(inpatient_record) -> str | None:
 	return None
 
 
+def active_procedure_bed(inpatient_record) -> str | None:
+	for occupancy in inpatient_record.inpatient_occupancies:
+		if not occupancy.left and occupancy.transferred_for_procedure:
+			return occupancy.service_unit
+	return None
+
+
+def patient_on_service_unit(inpatient_record, service_unit: str) -> bool:
+	if active_ward_bed(inpatient_record) == service_unit:
+		return True
+	if active_procedure_bed(inpatient_record) == service_unit:
+		return True
+	return False
+
+
 def assert_transfer_reason(transfer_reason: str | None) -> None:
 	if transfer_reason_required() and not (transfer_reason or "").strip():
 		frappe.throw(_("Transfer reason is required."), title=_("Reason Required"))
 
 
 def user_may_act_on_destination(destination_bed: str, patient: str) -> bool:
+	del patient  # destination ward access does not require the patient to occupy it yet
 	if set(frappe.get_roles()).intersection(TRANSFER_ADMIN_ROLES):
 		return True
 	if "Nursing User" not in frappe.get_roles():
@@ -79,7 +95,7 @@ def user_may_act_on_destination(destination_bed: str, patient: str) -> bool:
 	scope = WardScope()
 	if not scope.restricted():
 		return True
-	return scope.may_view_ward(ward) and scope.allows(patient)
+	return scope.may_view_ward(ward)
 
 
 def process_patient_transfer(
@@ -178,13 +194,34 @@ def create_transfer_request(
 	return doc
 
 
+def _lock_request_status(name: str, expected: str) -> None:
+	status = frappe.db.get_value("Inpatient Transfer Request", name, "status", for_update=True)
+	if status != expected:
+		frappe.throw(_("This transfer request is no longer in status {0}.").format(frappe.bold(expected)))
+
+
 def approve_transfer_request(name: str) -> None:
+	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	request = frappe.get_doc("Inpatient Transfer Request", name)
-	frappe.has_permission("Inpatient Transfer Request", "write", request.name, throw=True)
-	if request.status != STATUS_PENDING_APPROVAL:
-		frappe.throw(_("Only pending approval requests can be approved."))
 	if not user_may_act_on_destination(request.to_service_unit, request.patient):
 		frappe.throw(_("You cannot approve transfers for this destination ward."), frappe.PermissionError)
+
+	_lock_request_status(name, STATUS_PENDING_APPROVAL)
+	request.reload()
+
+	if arrival_confirmation_required():
+		request.db_set(
+			{
+				"status": STATUS_PENDING_ARRIVAL,
+				"approved_by": frappe.session.user,
+				"approved_on": now_datetime(),
+			}
+		)
+		frappe.msgprint(
+			_("Transfer approved. Confirm physical arrival to complete occupancy."),
+			indicator="green",
+		)
+		return
 
 	request.db_set(
 		{
@@ -192,14 +229,7 @@ def approve_transfer_request(name: str) -> None:
 			"approved_on": now_datetime(),
 		}
 	)
-	if arrival_confirmation_required():
-		request.db_set({"status": STATUS_PENDING_ARRIVAL})
-		frappe.msgprint(
-			_("Transfer approved. Confirm physical arrival to complete occupancy."),
-			indicator="green",
-		)
-		return
-
+	request.reload()
 	_complete_transfer_request(request)
 
 
@@ -208,38 +238,38 @@ def reject_transfer_request(name: str, rejection_reason: str | None = None) -> N
 	if not reason:
 		frappe.throw(_("Rejection reason is required."))
 
+	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	request = frappe.get_doc("Inpatient Transfer Request", name)
-	frappe.has_permission("Inpatient Transfer Request", "write", request.name, throw=True)
-	if request.status != STATUS_PENDING_APPROVAL:
-		frappe.throw(_("Only pending approval requests can be rejected."))
 	if not user_may_act_on_destination(request.to_service_unit, request.patient):
 		frappe.throw(_("You cannot reject transfers for this destination ward."), frappe.PermissionError)
 
-	request.db_set(
+	_lock_request_status(name, STATUS_PENDING_APPROVAL)
+	frappe.db.set_value(
+		"Inpatient Transfer Request",
+		name,
 		{
 			"status": STATUS_REJECTED,
 			"rejected_by": frappe.session.user,
 			"rejected_on": now_datetime(),
 			"rejection_reason": reason,
-		}
+		},
 	)
 
 
 def confirm_transfer_arrival(name: str, check_in: str | None = None) -> None:
+	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	request = frappe.get_doc("Inpatient Transfer Request", name)
-	frappe.has_permission("Inpatient Transfer Request", "write", request.name, throw=True)
-	if request.status != STATUS_PENDING_ARRIVAL:
-		frappe.throw(_("Only pending arrival requests can be confirmed."))
 	if not user_may_act_on_destination(request.to_service_unit, request.patient):
 		frappe.throw(
 			_("You cannot confirm arrival for this destination ward."),
 			frappe.PermissionError,
 		)
 
-	if check_in:
-		request.planned_check_in = get_datetime(check_in)
+	_lock_request_status(name, STATUS_PENDING_ARRIVAL)
+	arrival_time = get_datetime(check_in) if check_in else now_datetime()
 	request.db_set(
 		{
+			"planned_check_in": arrival_time,
 			"arrival_confirmed_by": frappe.session.user,
 			"arrival_confirmed_on": now_datetime(),
 		}
@@ -255,7 +285,7 @@ def _complete_transfer_request(request) -> None:
 	)
 
 	inpatient_record = frappe.get_doc("Inpatient Record", request.inpatient_record)
-	if active_ward_bed(inpatient_record) != request.from_service_unit:
+	if not patient_on_service_unit(inpatient_record, request.from_service_unit):
 		frappe.throw(
 			_(
 				"The patient is no longer on {0}; complete the transfer manually or cancel this request."
@@ -322,7 +352,18 @@ def record_transfer_history(
 	)
 	if last:
 		last_row = frappe.get_doc("Inpatient Transfer History", last)
-		if last_row.to_service_unit != from_service_unit:
+		skip_sequence = bool(
+			frappe.db.exists(
+				"Inpatient Occupancy",
+				{
+					"parent": inpatient_record.name,
+					"service_unit": from_service_unit,
+					"left": 0,
+					"transferred_for_procedure": 1,
+				},
+			)
+		)
+		if not skip_sequence and last_row.to_service_unit != from_service_unit:
 			frappe.throw(
 				_(
 					"Transfer history is out of sequence: expected source {0} after last destination {1}."

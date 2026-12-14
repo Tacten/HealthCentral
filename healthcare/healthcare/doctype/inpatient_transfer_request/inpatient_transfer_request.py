@@ -25,6 +25,27 @@ class InpatientTransferRequest(Document):
 				_("Completed or closed transfer requests cannot be reopened."),
 				title=_("Not Permitted"),
 			)
+		if previous.status != self.status:
+			frappe.throw(
+				_("Transfer request status can only change through Approve, Reject, or Confirm Arrival."),
+				title=_("Not Permitted"),
+			)
+		immutable = (
+			"inpatient_record",
+			"patient",
+			"from_service_unit",
+			"to_service_unit",
+			"destination_ward",
+			"planned_check_in",
+		)
+		for fieldname in immutable:
+			if self.get(fieldname) != previous.get(fieldname):
+				frappe.throw(
+					_("Field {0} cannot be changed after the request is created.").format(
+						frappe.bold(self.meta.get_label(fieldname))
+					),
+					title=_("Not Permitted"),
+				)
 
 	@frappe.whitelist()
 	def approve(self):

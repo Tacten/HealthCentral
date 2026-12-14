@@ -155,6 +155,8 @@ class InpatientRecord(Document):
 		transfer_reason=None,
 	):
 		if txred:
+			if service_unit:
+				_assert_procedure_transfer_destination(service_unit)
 			if leave_from:
 				patient_leave_service_unit(self, check_in, leave_from)
 			if service_unit:
@@ -761,6 +763,16 @@ def transfer_patient(
 		findings=findings,
 		suitability_override_reason=suitability_override_reason,
 	)
+
+
+def _assert_procedure_transfer_destination(service_unit: str) -> None:
+	unit_type = frappe.db.get_value("Healthcare Service Unit", service_unit, "service_unit_type")
+	is_ot = frappe.db.get_value("Healthcare Service Unit Type", unit_type, "is_ot") if unit_type else None
+	if not is_ot:
+		frappe.throw(
+			_("Procedure transfers require an OT or procedure service unit as the destination."),
+			title=_("Invalid Procedure Transfer"),
+		)
 
 
 def patient_leave_service_unit(inpatient_record, check_out, leave_from):
