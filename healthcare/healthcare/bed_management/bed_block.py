@@ -138,7 +138,9 @@ def unblock_bed(service_unit: str, reason: str, target_state: str = VACANT) -> s
 
 	if target_state not in VACANT_READY:
 		frappe.throw(
-			_("Unblocked beds must return to Vacant or Ready for allocation, not maintenance or other holds."),
+			_(
+				"Unblocked beds must return to Vacant or Ready for allocation, not maintenance or other holds."
+			),
 			title=_("Invalid Unblock"),
 		)
 
