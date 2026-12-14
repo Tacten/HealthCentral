@@ -1,0 +1,130 @@
+# Copyright (c) 2025, Tacten and contributors
+
+import frappe
+from frappe.utils import now_datetime
+
+from healthcare.healthcare.bed_management.operational_readiness import (
+	BLOCKED,
+	CLEANING,
+	RESERVED,
+	VACANT,
+)
+from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, transfer_patient
+from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
+from healthcare.tests.utils import HealthcareTestSuite
+
+
+class TestInpatientBedAllocation(HealthcareTestSuite):
+	def test_admit_rejects_non_allocatable_operational_state(self):
+		bed = create_beds("_Test Admit Blocked")[0]
+		bed.operational_readiness = CLEANING
+		bed.save()
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+
+		with self.assertRaises(frappe.ValidationError):
+			admit_patient(ip_record, bed.name, now_datetime())
+
+	def test_transfer_rejects_reserved_bed(self):
+		bed_a = create_beds("_Test Transfer From")[0]
+		bed_b = create_beds("_Test Transfer Reserved")[0]
+		bed_b.operational_readiness = RESERVED
+		bed_b.save()
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_a.name, now_datetime())
+		ip_record.reload()
+
+		with self.assertRaises(frappe.ValidationError):
+			transfer_patient(ip_record, bed_b.name, now_datetime())
+
+	def test_admit_succeeds_on_allocatable_bed_and_marks_occupied(self):
+		bed = create_beds("_Test Admit OK")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+
+		admit_patient(ip_record, bed.name, now_datetime())
+
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
+		)
+		self.assertTrue(
+			frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0})
+		)
+
+	def test_second_admit_to_same_bed_fails_without_partial_occupancy(self):
+		beds = create_beds("_Test Admit Race", count=1)
+		bed = beds[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need at least two Patient records for concurrency test")
+
+		ip_one = create_inpatient(patients[0])
+		ip_one.expected_length_of_stay = 0
+		ip_one.save(ignore_permissions=True)
+		admit_patient(ip_one, bed.name, now_datetime())
+
+		ip_two = create_inpatient(patients[1])
+		ip_two.expected_length_of_stay = 0
+		ip_two.save(ignore_permissions=True)
+
+		with self.assertRaises(frappe.ValidationError):
+			admit_patient(ip_two, bed.name, now_datetime())
+
+		self.assertEqual(
+			1,
+			frappe.db.count("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}),
+		)
+
+	def test_normal_transfer_allocates_destination_and_frees_source(self):
+		bed_a = create_beds("_Test Xfer A")[0]
+		bed_b = create_beds("_Test Xfer B")[0]
+		for bed in (bed_a, bed_b):
+			bed.operational_readiness = VACANT
+			bed.save()
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_a.name, now_datetime())
+		ip_record.reload()
+
+		transfer_patient(ip_record, bed_b.name, now_datetime())
+		ip_record.reload()
+
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", bed_a.name, "occupancy_status")
+		)
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed_b.name, "occupancy_status")
+		)
+
+	def test_admit_rejects_blocked_bed(self):
+		bed = create_beds("_Test Admit Blocked")[0]
+		bed.operational_readiness = BLOCKED
+		bed.operational_readiness_change_reason = "Infection control"
+		bed.save()
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+
+		with self.assertRaises(frappe.ValidationError):
+			admit_patient(ip_record, bed.name, now_datetime())

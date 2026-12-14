@@ -23,6 +23,9 @@ from frappe.utils import (
 
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
+from healthcare.healthcare.bed_management.operational_readiness import (
+	assert_service_unit_allocatable_for_admission,
+)
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
 from healthcare.healthcare.doctype.patient_insurance_coverage.patient_insurance_coverage import (
@@ -637,13 +640,7 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 	):
 		return
 
-	if frappe.get_cached_value("Healthcare Service Unit", service_unit, "occupancy_status") != "Vacant":
-		frappe.throw(
-			_(
-				"The selected Service Unit <strong>{0}</strong> is already occupied. Please choose a vacant Service Unit."
-			).format(service_unit),
-			title=_("Service Unit Occupied"),
-		)
+	assert_service_unit_allocatable_for_admission(service_unit)
 
 	item_line = inpatient_record.append("inpatient_occupancies", {})
 	item_line.service_unit = service_unit
