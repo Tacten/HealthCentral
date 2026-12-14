@@ -167,6 +167,13 @@ class InpatientBedBoard {
 						</a>
 					</div>
 					<div class="readiness">${frappe.utils.escape_html(bed.operational_readiness)}</div>
+					${
+						bed.block_reason
+							? `<div class="block-reason text-muted small">${frappe.utils.escape_html(
+									bed.block_reason,
+								)}</div>`
+							: ""
+					}
 					${occupancy_html}
 				</div>
 			`);
