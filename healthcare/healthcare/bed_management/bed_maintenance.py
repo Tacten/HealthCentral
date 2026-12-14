@@ -62,6 +62,19 @@ def assert_user_may_start_bed_maintenance() -> None:
 	frappe.throw(_("You cannot start bed maintenance."), frappe.PermissionError)
 
 
+def assert_may_access_bed_for_maintenance_start(service_unit: str) -> None:
+	if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
+		frappe.has_permission("Healthcare Service Unit", "write", service_unit, throw=True)
+		return
+	frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
+
+
+def user_may_assign_maintenance_task(task) -> bool:
+	if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
+		return True
+	return MAINTENANCE_USER_ROLE in frappe.get_roles() and task.status == "Open" and not task.assigned_to
+
+
 def assert_user_may_work_maintenance_task(task) -> None:
 	if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
 		return
@@ -106,7 +119,7 @@ def mark_bed_returned_after_maintenance(service_unit: str, *, reason: str | None
 @frappe.whitelist()
 def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str | None = None) -> str:
 	assert_user_may_start_bed_maintenance()
-	frappe.has_permission("Healthcare Service Unit", "write", service_unit, throw=True)
+	assert_may_access_bed_for_maintenance_start(service_unit)
 
 	reason = (reason or "").strip()
 	if not reason:
@@ -207,7 +220,7 @@ def confirm_return_to_service(name: str) -> str:
 def assign_maintenance_task(name: str, assigned_to: str | None = None) -> str:
 	task = frappe.get_doc("Bed Maintenance Task", name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
-	if not set(frappe.get_roles()).intersection(MAINTENANCE_WORK_ROLES):
+	if not user_may_assign_maintenance_task(task):
 		frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
 
 	assignee = assigned_to or frappe.session.user

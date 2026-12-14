@@ -111,6 +111,17 @@ def validate_operational_task_guards(service_unit: str, from_state: str, to_stat
 	if from_state == to_state:
 		return
 
+	if from_state == MAINTENANCE and to_state != MAINTENANCE:
+		from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+		if bed_has_active_maintenance_task(service_unit):
+			frappe.throw(
+				_(
+					"Confirm return to service on the active maintenance task before changing this bed from Maintenance."
+				),
+				title=_("Maintenance In Progress"),
+			)
+
 	if from_state == CLEANING and to_state in VACANT_READY:
 		from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 
@@ -305,6 +316,14 @@ def is_bed_in_open_allocatable_pool(
 	if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
 		return False
 
+<<<<<<< HEAD
+=======
+	from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+	if bed_has_active_maintenance_task(service_unit):
+		return False
+
+>>>>>>> f087e445 (fix(bed-management): harden maintenance permissions and RTS guards)
 	from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 
 	if bed_has_open_housekeeping_task(service_unit):

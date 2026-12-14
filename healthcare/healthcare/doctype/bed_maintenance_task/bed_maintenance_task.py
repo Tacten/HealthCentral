@@ -5,7 +5,10 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import now_datetime
 
-from healthcare.healthcare.bed_management.bed_maintenance import assert_maintenance_transition
+from healthcare.healthcare.bed_management.bed_maintenance import (
+	assert_maintenance_transition,
+	user_may_assign_maintenance_task,
+)
 
 
 class BedMaintenanceTask(Document):
@@ -26,6 +29,21 @@ class BedMaintenanceTask(Document):
 				_("Change maintenance status using the action buttons."),
 				title=_("Use Maintenance Actions"),
 			)
+
+		if previous and previous.service_unit != self.service_unit:
+			frappe.throw(
+				_("The linked bed cannot be changed on a maintenance task."),
+				title=_("Bed Locked"),
+			)
+
+		if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
+			if not getattr(self.flags, "via_maintenance_lifecycle", False):
+				frappe.throw(
+					_("Assign maintenance work using the action buttons."),
+					title=_("Use Maintenance Actions"),
+				)
+			if not user_may_assign_maintenance_task(previous):
+				frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
 
 		assert_maintenance_transition(previous.status if previous else None, self.status)
 

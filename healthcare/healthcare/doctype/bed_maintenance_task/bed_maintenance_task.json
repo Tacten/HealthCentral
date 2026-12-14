@@ -27,7 +27,8 @@
    "in_list_view": 1,
    "label": "Healthcare Service Unit",
    "options": "Healthcare Service Unit",
-   "reqd": 1
+   "reqd": 1,
+   "set_only_once": 1
   },
   {
    "default": "Open",

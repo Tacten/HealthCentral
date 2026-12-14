@@ -4,6 +4,7 @@ import frappe
 
 from healthcare.healthcare.bed_management.bed_block import assert_bed_available_for_reservation, block_bed
 from healthcare.healthcare.bed_management.bed_maintenance import (
+	assign_maintenance_task,
 	begin_maintenance_work,
 	complete_maintenance_work,
 	confirm_return_to_service,
@@ -14,6 +15,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	READY,
 	VACANT,
 	is_bed_in_open_allocatable_pool,
+	transition_operational_readiness,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
@@ -80,6 +82,82 @@ class TestBedMaintenance(HealthcareTestSuite):
 		bed = create_beds("_Test Block Not Maint")[0]
 		block_bed(bed.name, "Admin hold")
 		self.assertFalse(frappe.db.exists("Bed Maintenance Task", {"service_unit": bed.name}))
+
+	def test_maintenance_user_may_start_without_bed_write(self):
+		bed = create_beds("_Test Maint User Start")[0]
+		user = "_test_maint_user@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": user,
+					"first_name": "Maint",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Maintenance User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": user})
+			frappe.get_doc("User", user).add_roles("Maintenance User")
+
+		frappe.set_user(user)
+		try:
+			start_bed_maintenance(bed.name, "Fixture repair")
+		finally:
+			frappe.set_user("Administrator")
+
+		self.assertTrue(frappe.db.exists("Bed Maintenance Task", {"service_unit": bed.name}))
+
+	def test_worker_cannot_reassign_assigned_task(self):
+		bed = create_beds("_Test Maint Reassign")[0]
+		task_name = start_bed_maintenance(bed.name, "HVAC work")
+		task = frappe.get_doc("Bed Maintenance Task", task_name)
+		task.assigned_to = "Administrator"
+		task.flags.via_maintenance_lifecycle = True
+		task.save()
+
+		user = "_test_maint_worker@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": user,
+					"first_name": "Worker",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Maintenance User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": user})
+			frappe.get_doc("User", user).add_roles("Maintenance User")
+
+		frappe.set_user(user)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				assign_maintenance_task(task_name, user)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_cannot_leave_maintenance_while_task_active(self):
+		bed = create_beds("_Test Maint Admin Bypass")[0]
+		start_bed_maintenance(bed.name, "Pending RTS")
+		task_name = self._task_for_bed(bed.name)
+		begin_maintenance_work(task_name)
+		complete_maintenance_work(task_name)
+
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.ValidationError):
+			transition_operational_readiness(bed.name, READY)
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+	def test_service_unit_cannot_change_after_create(self):
+		bed_a = create_beds("_Test Maint Bed A")[0]
+		bed_b = create_beds("_Test Maint Bed B")[0]
+		task_name = start_bed_maintenance(bed_a.name, "Lock bed link")
+		task = frappe.get_doc("Bed Maintenance Task", task_name)
+		task.service_unit = bed_b.name
+		with self.assertRaises(frappe.ValidationError):
+			task.save()
 
 	def test_admit_rejects_maintenance_bed(self):
 		bed = create_beds("_Test Maint Admit")[0]
