@@ -21,7 +21,7 @@ def _patient_not_matching_gender(bed_gender: str) -> str:
 		label = patient_gender_label(ip)
 		if label and label != bed_gender:
 			return patient_name
-	frappe.throw("No patient with opposite gender in test data")
+	raise AssertionError("No patient with opposite gender in test data")
 
 
 class TestBedSuitability(HealthcareTestSuite):
