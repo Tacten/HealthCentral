@@ -13,6 +13,9 @@ from frappe.utils.formatters import format_value
 
 from erpnext.setup.utils import insert_record
 
+from healthcare.healthcare.bed_management.inpatient_occupancy_billing import (
+	close_invoiced_open_occupancy,
+)
 from healthcare.healthcare.doctype.fee_validity.fee_validity import (
 	is_free_follow_up_enabled,
 	manage_fee_validity,
@@ -1107,7 +1110,14 @@ def set_invoiced(item, method, ref_invoice=None):
 			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
 	else:
 		if item.reference_dt not in ["Service Request", "Medication Request", "Patient"]:
-			frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
+			if (
+				invoiced
+				and item.reference_dt == "Inpatient Occupancy"
+				and close_invoiced_open_occupancy(item.reference_dn)
+			):
+				pass
+			else:
+				frappe.db.set_value(item.reference_dt, item.reference_dn, "invoiced", invoiced)
 
 	if item.reference_dt == "Patient Appointment":
 		if frappe.db.get_value("Patient Appointment", item.reference_dn, "procedure_template"):
