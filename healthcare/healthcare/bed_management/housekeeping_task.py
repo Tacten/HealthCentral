@@ -83,11 +83,24 @@ def _save_lifecycle_task(task) -> None:
 	task.save()
 
 
-@frappe.whitelist()
+def assert_may_refresh_housekeeping_overdue_queue() -> None:
+	roles = set(frappe.get_roles())
+	if roles.intersection(HOUSEKEEPING_ADMIN_ROLES | HOUSEKEEPING_ASSIGN_ROLES | {HOUSEKEEPING_ROLE}):
+		return
+	frappe.throw(_("You cannot refresh the housekeeping task queue."), frappe.PermissionError)
+
+
 def refresh_overdue_housekeeping_tasks() -> int:
-	"""Keep overdue flags current for active housekeeping work."""
+	"""Keep overdue flags current for active housekeeping work (scheduler-safe)."""
 	now = now_datetime()
 	active = list(HOUSEKEEPING_ACTIVE_STATUSES)
+	for name in frappe.get_all(
+		"Bed Housekeeping Task",
+		filters={"status": ["in", ["Completed", "Cancelled"]], "is_overdue": 1},
+		pluck="name",
+	):
+		frappe.db.set_value("Bed Housekeeping Task", name, "is_overdue", 0, update_modified=False)
+
 	overdue_names = frappe.get_all(
 		"Bed Housekeeping Task",
 		filters={
@@ -113,6 +126,12 @@ def refresh_overdue_housekeeping_tasks() -> int:
 		frappe.db.set_value("Bed Housekeeping Task", name, "is_overdue", 0, update_modified=False)
 
 	return len(overdue_names)
+
+
+@frappe.whitelist()
+def refresh_housekeeping_overdue_for_desk() -> int:
+	assert_may_refresh_housekeeping_overdue_queue()
+	return refresh_overdue_housekeeping_tasks()
 
 
 @frappe.whitelist()
