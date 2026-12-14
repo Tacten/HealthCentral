@@ -251,6 +251,14 @@ def is_bed_in_open_allocatable_pool(
 					return False
 				return True
 			return False
+		if operational_state == HELD_FOR_RETURN and patient:
+			from healthcare.healthcare.bed_management.procedure_hold import (
+				patient_may_return_to_held_bed,
+			)
+
+			if patient_may_return_to_held_bed(patient, service_unit):
+				return True
+			return False
 		return False
 
 	if not is_operational_state_allocatable(operational_state):
