@@ -145,10 +145,20 @@
    "hidden": 0,
    "is_query_report": 0,
    "label": "Reports and Pages",
-   "link_count": 2,
+   "link_count": 3,
    "link_type": "DocType",
    "onboard": 0,
    "type": "Card Break"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Inpatient Bed Board",
+   "link_count": 0,
+   "link_to": "inpatient-bed-board",
+   "link_type": "Page",
+   "onboard": 0,
+   "type": "Link"
   },
   {
    "hidden": 0,
@@ -278,6 +288,13 @@
  "roles": [],
  "sequence_id": 15.0,
  "shortcuts": [
+  {
+   "color": "Green",
+   "doc_view": "List",
+   "label": "Inpatient Bed Board",
+   "link_to": "inpatient-bed-board",
+   "type": "Page"
+  },
   {
    "color": "Blue",
    "doc_view": "List",
