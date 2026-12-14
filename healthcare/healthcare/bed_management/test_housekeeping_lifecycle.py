@@ -10,8 +10,11 @@ from healthcare.healthcare.bed_management.housekeeping_task import (
 	start_housekeeping_cleaning,
 	verify_housekeeping_task,
 )
-from healthcare.healthcare.bed_management.operational_readiness import CLEANING, READY
-from healthcare.healthcare.bed_management.operational_readiness import is_bed_in_open_allocatable_pool
+from healthcare.healthcare.bed_management.operational_readiness import (
+	CLEANING,
+	READY,
+	is_bed_in_open_allocatable_pool,
+)
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, discharge_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
@@ -32,9 +35,9 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 
 	def _ensure_housekeeper(self):
 		if not frappe.db.exists("Role", HOUSEKEEPING_ROLE):
-			frappe.get_doc(
-				{"doctype": "Role", "role_name": HOUSEKEEPING_ROLE, "desk_access": 1}
-			).insert(ignore_permissions=True)
+			frappe.get_doc({"doctype": "Role", "role_name": HOUSEKEEPING_ROLE, "desk_access": 1}).insert(
+				ignore_permissions=True
+			)
 		if not frappe.db.exists("User", HOUSEKEEPER):
 			frappe.get_doc(
 				{
@@ -65,7 +68,9 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		bed.save()
 		task_name = self._discharge_to_cleaning(bed.name)
 
-		self.assertEqual(CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
 		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
 
 		frappe.set_user(HOUSEKEEPER)
@@ -78,7 +83,9 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 			"Pending Verification",
 			frappe.db.get_value("Bed Housekeeping Task", task_name, "status"),
 		)
-		self.assertEqual(CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
 
 		verify_housekeeping_task(task_name)
 		self.assertEqual(
@@ -111,4 +118,8 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 
 		frappe.set_user(HOUSEKEEPER)
 		self.assertFalse(frappe.has_permission("Inpatient Record", "read", ip_name))
-		self.assertFalse(frappe.has_permission("Patient", "read", frappe.db.get_value("Inpatient Record", ip_name, "patient")))
+		self.assertFalse(
+			frappe.has_permission(
+				"Patient", "read", frappe.db.get_value("Inpatient Record", ip_name, "patient")
+			)
+		)

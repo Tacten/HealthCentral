@@ -20,7 +20,9 @@ frappe.ui.form.on("Bed Housekeeping Task", {
 		}
 
 		if (frm.doc.status === "Open") {
-			frm.add_custom_button(__("Assign to Me"), () => call_lifecycle("assign_housekeeping_task", frm));
+			frm.add_custom_button(__("Assign to Me"), () =>
+				call_lifecycle("assign_housekeeping_task", frm),
+			);
 		}
 
 		if (frm.doc.status === "Assigned") {
@@ -39,7 +41,7 @@ frappe.ui.form.on("Bed Housekeeping Task", {
 							fieldtype: "Small Text",
 						},
 					],
-					(values) =>
+					values =>
 						call_lifecycle("complete_housekeeping_cleaning", frm, {
 							exception_remarks: values.exception_remarks,
 						}),
@@ -64,7 +66,7 @@ frappe.ui.form.on("Bed Housekeeping Task", {
 								reqd: 1,
 							},
 						],
-						(values) =>
+						values =>
 							call_lifecycle("request_housekeeping_reclean", frm, {
 								exception_remarks: values.exception_remarks,
 							}),

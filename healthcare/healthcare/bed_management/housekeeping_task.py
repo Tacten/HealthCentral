@@ -32,9 +32,7 @@ STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
 
 
 def housekeeping_due_hours() -> float:
-	return float(
-		frappe.db.get_single_value("Healthcare Settings", "bed_housekeeping_due_hours") or 4
-	)
+	return float(frappe.db.get_single_value("Healthcare Settings", "bed_housekeeping_due_hours") or 4)
 
 
 def task_due_by(requested_on) -> datetime:
