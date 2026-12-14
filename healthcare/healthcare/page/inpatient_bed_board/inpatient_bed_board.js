@@ -136,7 +136,9 @@ class InpatientBedBoard {
 		grid.empty();
 		beds.forEach(bed => {
 			const occ = bed.occupancy;
-			let occupancy_html = `<div class="occupancy text-muted">${__("Vacant")}</div>`;
+			let occupancy_html = `<div class="occupancy text-muted">${__(
+				"Vacant",
+			)}</div>`;
 			if (occ && occ.phi_visible && occ.inpatient_record) {
 				occupancy_html = `
 					<div class="occupancy">
@@ -145,7 +147,9 @@ class InpatientBedBoard {
 						</a>
 					</div>`;
 			} else if (occ && occ.occupied) {
-				occupancy_html = `<div class="occupancy text-muted">${__("Occupied")}</div>`;
+				occupancy_html = `<div class="occupancy text-muted">${__(
+					"Occupied",
+				)}</div>`;
 			}
 			grid.append(`
 				<div class="bed-board-card">
