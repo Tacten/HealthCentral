@@ -38,6 +38,43 @@ frappe.ui.form.on('Healthcare Service Unit', {
 				}
 			};
 		});
+
+		if (frm.doc.inpatient_occupancy && !frm.doc.is_group) {
+			const readiness = frm.doc.operational_readiness;
+			const vacantReady = ['Vacant', 'Ready for allocation'];
+			if (vacantReady.includes(readiness)) {
+				frm.add_custom_button(__('Block Bed'), function () {
+					frappe.prompt(
+						{ fieldname: 'reason', fieldtype: 'Small Text', label: __('Reason'), reqd: 1 },
+						(values) => {
+							frappe.call({
+								method: 'healthcare.healthcare.bed_management.bed_block.block_bed',
+								args: { service_unit: frm.doc.name, reason: values.reason },
+								callback: () => frm.reload_doc(),
+							});
+						},
+						__('Block Bed'),
+						__('Block'),
+					);
+				});
+			}
+			if (readiness === 'Blocked') {
+				frm.add_custom_button(__('Unblock Bed'), function () {
+					frappe.prompt(
+						{ fieldname: 'reason', fieldtype: 'Small Text', label: __('Reason'), reqd: 1 },
+						(values) => {
+							frappe.call({
+								method: 'healthcare.healthcare.bed_management.bed_block.unblock_bed',
+								args: { service_unit: frm.doc.name, reason: values.reason },
+								callback: () => frm.reload_doc(),
+							});
+						},
+						__('Unblock Bed'),
+						__('Unblock'),
+					);
+				});
+			}
+		}
 	},
 	set_root_readonly: function(frm) {
 		// read-only for root healthcare service unit
