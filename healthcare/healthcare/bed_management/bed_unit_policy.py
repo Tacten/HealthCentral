@@ -66,7 +66,9 @@ def bed_has_open_housekeeping_task(service_unit: str) -> bool:
 	)
 
 
-def bed_has_blocking_cleaning_or_maintenance(service_unit: str, *, operational_readiness: str | None = None) -> bool:
+def bed_has_blocking_cleaning_or_maintenance(
+	service_unit: str, *, operational_readiness: str | None = None
+) -> bool:
 	if operational_readiness is None:
 		operational_readiness = frappe.db.get_value(
 			"Healthcare Service Unit", service_unit, "operational_readiness"
