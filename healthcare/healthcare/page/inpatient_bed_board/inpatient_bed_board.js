@@ -171,7 +171,7 @@ class InpatientBedBoard {
 						bed.block_reason
 							? `<div class="block-reason text-muted small">${frappe.utils.escape_html(
 									bed.block_reason,
-								)}</div>`
+							  )}</div>`
 							: ""
 					}
 					${occupancy_html}
