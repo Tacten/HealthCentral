@@ -449,14 +449,24 @@ def set_ip_child_records(inpatient_record, inpatient_record_child, encounter_chi
 
 
 def check_out_inpatient(inpatient_record):
-	if inpatient_record.inpatient_occupancies:
-		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
-			if inpatient_occupancy.left != 1:
-				inpatient_occupancy.left = True
-				inpatient_occupancy.check_out = now_datetime()
-				frappe.db.set_value(
-					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
-				)
+	if not inpatient_record.inpatient_occupancies:
+		return
+
+	for inpatient_occupancy in inpatient_record.inpatient_occupancies:
+		if inpatient_occupancy.left != 1:
+			inpatient_occupancy.left = True
+			inpatient_occupancy.check_out = inpatient_occupancy.check_out or now_datetime()
+
+	for inpatient_occupancy in inpatient_record.inpatient_occupancies:
+		service_unit = inpatient_occupancy.service_unit
+		if frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status") != "Occupied":
+			continue
+		still_admitted_here = any(
+			row.service_unit == service_unit and row.left != 1
+			for row in inpatient_record.inpatient_occupancies
+		)
+		if not still_admitted_here:
+			frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
 
 
 def discharge_patient(inpatient_record):
