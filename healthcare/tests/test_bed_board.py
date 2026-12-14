@@ -4,10 +4,10 @@ import frappe
 from frappe.permissions import add_user_permission
 
 from healthcare.healthcare.api.bed_board import get_bed_board, get_bed_board_context
-from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import (
 	create_beds,
 )
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.tests.test_chart_access import NURSE
 from healthcare.tests.utils import HealthcareTestSuite
