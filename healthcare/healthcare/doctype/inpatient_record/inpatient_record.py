@@ -710,6 +710,7 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 		vacate_procedure_units_if_clear,
 	)
 
+	units_to_vacate_after_save: list[str] = []
 	if open_procedure_service_units(inpatient_record) and not txred:
 		home_beds = open_home_bed_service_units(inpatient_record)
 		if service_unit in home_beds:
@@ -718,10 +719,9 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 			vacate_procedure_units_if_clear(closed_units, inpatient_record.name)
 			return
 
-		closed_units = complete_procedure_reassignment(
+		units_to_vacate_after_save = complete_procedure_reassignment(
 			inpatient_record, check_in, destination_service_unit=service_unit
 		)
-		vacate_procedure_units_if_clear(closed_units, inpatient_record.name)
 
 	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
 

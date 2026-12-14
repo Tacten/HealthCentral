@@ -136,7 +136,7 @@ def complete_procedure_reassignment(
 			):
 				row.left = 1
 				row.check_out = check_in
-	return closed_procedure_units
+	return closed_procedure_units + home_beds
 
 
 def vacate_procedure_units_if_clear(closed_units: list[str], inpatient_record_name: str) -> None:
