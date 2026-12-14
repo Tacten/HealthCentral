@@ -141,6 +141,20 @@ class TestBedReservation(HealthcareTestSuite):
 			)
 		)
 
+	def test_extend_rejects_window_before_reserved_from(self):
+		bed = create_beds("_Test Reserve Extend Bad")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+
+		with self.assertRaises(frappe.ValidationError):
+			extend_bed_reservation(
+				reservation.name,
+				add_to_date(now_datetime(), hours=-8),
+				reason="Should fail",
+			)
+
 	def test_extend_reservation_updates_expiry(self):
 		bed = create_beds("_Test Reserve Extend")[0]
 		bed.operational_readiness = VACANT

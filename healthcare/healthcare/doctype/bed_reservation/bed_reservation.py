@@ -147,6 +147,8 @@ def extend_bed_reservation(name: str, new_expected_admission: str, reason: str |
 
 	expected_admission = get_datetime(new_expected_admission)
 	expires_on = compute_expires_on(expected_admission)
+	if expires_on <= get_datetime(reservation.reserved_from):
+		frappe.throw(_("Expected admission must be before the reservation expiry time."))
 	validate_no_overlap_or_override(
 		reservation.service_unit,
 		get_datetime(reservation.reserved_from),

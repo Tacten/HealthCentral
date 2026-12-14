@@ -48,11 +48,11 @@
    "fieldtype": "Column Break"
   },
   {
-   "allow_on_submit": 1,
    "fieldname": "expected_admission",
    "fieldtype": "Datetime",
    "in_list_view": 1,
    "label": "Expected Admission",
+   "read_only": 1,
    "reqd": 1
   },
   {
