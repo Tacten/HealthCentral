@@ -202,7 +202,7 @@ def assert_service_unit_allocatable_for_admission(service_unit: str) -> None:
 	bed = frappe.db.get_value(
 		"Healthcare Service Unit",
 		service_unit,
-		["name", "inpatient_occupancy", "operational_readiness", "occupancy_status"],
+		["name", "inpatient_occupancy", "operational_readiness", "occupancy_status", "bed_unit_deactivated"],
 		as_dict=True,
 		for_update=True,
 	)
@@ -211,6 +211,8 @@ def assert_service_unit_allocatable_for_admission(service_unit: str) -> None:
 			_("Service Unit {0} is not an inpatient bed.").format(frappe.bold(service_unit)),
 			title=_("Invalid Bed"),
 		)
+	if bed.bed_unit_deactivated:
+		_throw_bed_not_allocatable(service_unit, bed.operational_readiness or VACANT, occupancy_status=bed.occupancy_status)
 
 	operational_state = bed.operational_readiness or VACANT
 	if not is_bed_in_open_allocatable_pool(
@@ -228,6 +230,11 @@ def is_bed_in_open_allocatable_pool(
 	occupancy_status: str | None = None,
 ) -> bool:
 	if not is_inpatient_bed(service_unit):
+		return False
+
+	from healthcare.healthcare.bed_management.bed_unit_policy import bed_is_deactivated
+
+	if bed_is_deactivated(service_unit):
 		return False
 
 	if operational_state is None:
