@@ -151,7 +151,7 @@ class InpatientBedBoard {
 				const scheduled = occ.discharge_scheduled
 					? `<span class="badge badge-warning" style="margin-left: 6px;">${__(
 							"Discharge Scheduled",
-						)}</span>`
+					  )}</span>`
 					: "";
 				occupancy_html = `
 					<div class="occupancy">
@@ -176,7 +176,7 @@ class InpatientBedBoard {
 						bed.block_reason
 							? `<div class="block-reason text-muted small">${frappe.utils.escape_html(
 									bed.block_reason,
-								)}</div>`
+							  )}</div>`
 							: ""
 					}
 					${occupancy_html}
