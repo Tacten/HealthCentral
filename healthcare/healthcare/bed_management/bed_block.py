@@ -27,7 +27,7 @@ def user_may_block_or_unblock_bed(service_unit: str) -> bool:
 	from healthcare.healthcare.api.nursing_common import WardScope
 
 	scope = WardScope()
-	return not scope.restricted() or service_unit in scope.units()
+	return scope.restricted() and service_unit in scope.units()
 
 
 def assert_user_may_block_or_unblock_bed(service_unit: str) -> None:
