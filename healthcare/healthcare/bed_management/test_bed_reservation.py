@@ -9,7 +9,11 @@ from healthcare.healthcare.bed_management.bed_reservation import (
 	expire_due_bed_reservations,
 	patient_has_active_reservation_for_bed,
 )
-from healthcare.healthcare.bed_management.operational_readiness import RESERVED, VACANT
+from healthcare.healthcare.bed_management.operational_readiness import (
+	RESERVED,
+	VACANT,
+	is_bed_in_open_allocatable_pool,
+)
 from healthcare.healthcare.doctype.bed_reservation.bed_reservation import (
 	extend_bed_reservation,
 	release_bed_reservation,
@@ -52,6 +56,20 @@ class TestBedReservation(HealthcareTestSuite):
 		overlap = new_reservation_doc(bed.name, patients[1], expected)
 		with self.assertRaises(frappe.ValidationError):
 			overlap.submit()
+
+	def test_reserved_bed_allocatable_only_for_linked_patient(self):
+		bed = create_beds("_Test Reserve Pool")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+		patient, other = patients[0], patients[1]
+
+		create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+		self.assertTrue(is_bed_in_open_allocatable_pool(bed.name, patient=patient))
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name, patient=other))
 
 	def test_admit_linked_patient_releases_reservation(self):
 		bed = create_beds("_Test Reserve Admit")[0]

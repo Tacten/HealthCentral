@@ -11,15 +11,18 @@ from frappe.utils import get_datetime, now_datetime
 from healthcare.healthcare.bed_management.bed_reservation import (
 	RESERVATION_ACTIVE,
 	RESERVATION_CANCELLED,
+	RESERVATION_RELEASED,
 	apply_bed_reserved,
 	assert_bed_reservations_enabled,
 	compute_expires_on,
 	record_reservation_audit,
 	release_bed_from_reservation,
 	release_reservation_doc,
+	user_may_override_reservation_overlap,
 	validate_no_overlap_or_override,
 )
 from healthcare.healthcare.bed_management.operational_readiness import (
+	bed_has_active_assignment,
 	is_bed_in_open_allocatable_pool,
 	is_inpatient_bed,
 )
@@ -28,6 +31,11 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 class BedReservation(Document):
 	def validate(self):
 		assert_bed_reservations_enabled()
+		if self.overlap_override and not user_may_override_reservation_overlap():
+			frappe.throw(
+				_("You do not have permission to override reservation overlaps."),
+				frappe.PermissionError,
+			)
 		if not is_inpatient_bed(self.service_unit):
 			frappe.throw(_("Select an inpatient bed to reserve."), title=_("Invalid Bed"))
 
@@ -57,6 +65,29 @@ class BedReservation(Document):
 			)
 
 	def on_submit(self):
+		frappe.db.get_value("Healthcare Service Unit", self.service_unit, "name", for_update=True)
+		if bed_has_active_assignment(self.service_unit):
+			frappe.throw(
+				_("Bed {0} is no longer available for reservation.").format(frappe.bold(self.service_unit)),
+				title=_("Bed Not Available"),
+			)
+
+		reserved_from = get_datetime(self.reserved_from)
+		expires_on = get_datetime(self.expires_on)
+		validate_no_overlap_or_override(
+			self.service_unit,
+			reserved_from,
+			expires_on,
+			exclude_name=self.name,
+			overlap_override=bool(self.overlap_override),
+			overlap_override_reason=self.overlap_override_reason,
+		)
+		if not self.overlap_override and not is_bed_in_open_allocatable_pool(self.service_unit):
+			frappe.throw(
+				_("Bed {0} is not available for reservation.").format(frappe.bold(self.service_unit)),
+				title=_("Bed Not Available"),
+			)
+
 		self.status = RESERVATION_ACTIVE
 		apply_bed_reserved(self.service_unit, reservation_reason=self.notes)
 		record_reservation_audit(self.name, self.service_unit, "Activate", detail=self.notes)
@@ -107,7 +138,7 @@ def release_bed_reservation(name: str, reason: str | None = None) -> None:
 
 	release_reservation_doc(
 		reservation,
-		status="Released",
+		status=RESERVATION_RELEASED,
 		reason=reason,
 		action="Manual Release",
 	)

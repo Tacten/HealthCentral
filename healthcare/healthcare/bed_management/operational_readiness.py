@@ -247,11 +247,11 @@ def is_bed_in_open_allocatable_pool(
 			)
 
 			if patient_has_active_reservation_for_bed(patient, service_unit):
-				pass
-			else:
-				return False
-		else:
+				if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
+					return False
+				return True
 			return False
+		return False
 
 	if not is_operational_state_allocatable(operational_state):
 		return False
