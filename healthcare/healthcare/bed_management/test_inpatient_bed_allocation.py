@@ -11,7 +11,11 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	VACANT,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
-from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, transfer_patient
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
+	admit_patient,
+	schedule_discharge,
+	transfer_patient,
+)
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.healthcare.utils import get_inpatient_services_to_invoice
 from healthcare.tests.utils import HealthcareTestSuite
@@ -157,6 +161,26 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 		self.assertEqual(1, closed_rows[0].invoiced)
 		self.assertEqual(0, open_rows[0].invoiced)
 		self.assertEqual(bed.name, open_rows[0].service_unit)
+
+	def test_discharge_scheduled_invoice_closes_without_continuation(self):
+		bed = create_beds("_Test Final Bill")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+
+		patient = frappe.get_doc("Patient", frappe.get_list("Patient", pluck="name")[0])
+		ip_record = create_inpatient(patient.name)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		schedule_discharge(frappe.as_json({"patient": patient.name}))
+
+		first_occ = frappe.db.get_value("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}, "name")
+		self.assertTrue(close_invoiced_open_occupancy(first_occ))
+
+		ip_record.reload()
+		self.assertEqual(1, len(ip_record.inpatient_occupancies))
+		self.assertEqual(1, ip_record.inpatient_occupancies[0].left)
+		self.assertEqual(1, ip_record.inpatient_occupancies[0].invoiced)
 
 	def test_admit_rejects_blocked_bed(self):
 		bed = create_beds("_Test Admit Blocked")[0]

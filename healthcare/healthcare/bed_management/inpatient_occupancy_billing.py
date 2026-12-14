@@ -2,12 +2,24 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import get_datetime, now_datetime
 
 
-def close_invoiced_open_occupancy(occupancy_name: str) -> bool:
-	"""Close the billed interval and open a continuation row when the patient remains in the bed."""
+def billing_cutoff_from_invoice_item(invoice_item) -> datetime:
+	if invoice_item and invoice_item.get("name"):
+		creation = frappe.db.get_value("Sales Invoice Item", invoice_item.name, "creation")
+		if creation:
+			return get_datetime(creation)
+	if invoice_item and invoice_item.get("creation"):
+		return get_datetime(invoice_item.creation)
+	return now_datetime()
+
+
+def close_invoiced_open_occupancy(occupancy_name: str, *, invoice_item=None) -> bool:
+	"""Close the billed interval; continue the stay only while the patient is still admitted."""
 	details = frappe.db.get_value(
 		"Inpatient Occupancy",
 		occupancy_name,
@@ -21,7 +33,9 @@ def close_invoiced_open_occupancy(occupancy_name: str) -> bool:
 	if ip.status in ("Discharged", "Cancelled"):
 		return False
 
-	check_out = now_datetime()
+	check_out = billing_cutoff_from_invoice_item(invoice_item)
+	create_continuation = ip.status not in ("Discharge Scheduled",)
+
 	closed = False
 	for occ in ip.inpatient_occupancies:
 		if occ.name != occupancy_name:
@@ -29,10 +43,16 @@ def close_invoiced_open_occupancy(occupancy_name: str) -> bool:
 		occ.left = 1
 		occ.check_out = check_out
 		occ.invoiced = 1
-		ip.append(
-			"inpatient_occupancies",
-			{"service_unit": occ.service_unit, "check_in": check_out, "left": 0},
-		)
+		if create_continuation:
+			ip.append(
+				"inpatient_occupancies",
+				{
+					"service_unit": occ.service_unit,
+					"check_in": check_out,
+					"left": 0,
+					"transferred_for_procedure": occ.transferred_for_procedure,
+				},
+			)
 		closed = True
 		break
 
