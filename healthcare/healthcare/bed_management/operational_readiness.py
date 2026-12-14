@@ -212,7 +212,9 @@ def assert_service_unit_allocatable_for_admission(service_unit: str) -> None:
 			title=_("Invalid Bed"),
 		)
 	if bed.bed_unit_deactivated:
-		_throw_bed_not_allocatable(service_unit, bed.operational_readiness or VACANT, occupancy_status=bed.occupancy_status)
+		_throw_bed_not_allocatable(
+			service_unit, bed.operational_readiness or VACANT, occupancy_status=bed.occupancy_status
+		)
 
 	operational_state = bed.operational_readiness or VACANT
 	if not is_bed_in_open_allocatable_pool(
