@@ -57,7 +57,9 @@ def bed_not_available_user_message(service_unit: str, operational_state: str) ->
 		if user_may_view_block_reason(service_unit):
 			reason = latest_block_reason(service_unit)
 			if reason:
-				return _("Service Unit {0} is blocked: {1}").format(frappe.bold(service_unit), reason)
+				return _("Service Unit {0} is blocked: {1}").format(
+					frappe.bold(service_unit), frappe.utils.escape_html(reason)
+				)
 		return _("Service Unit {0} is blocked and cannot be allocated.").format(frappe.bold(service_unit))
 
 	if operational_state == MAINTENANCE:
