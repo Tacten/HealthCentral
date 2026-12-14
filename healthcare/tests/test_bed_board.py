@@ -74,11 +74,7 @@ class TestBedBoard(HealthcareTestSuite):
 
 	def test_administrator_may_open_any_ward_with_beds(self):
 		frappe.set_user("Administrator")
-		other_wards = [
-			row["name"]
-			for row in get_bed_board_context()["wards"]
-			if row["name"] != self.ward
-		]
+		other_wards = [row["name"] for row in get_bed_board_context()["wards"] if row["name"] != self.ward]
 		if not other_wards:
 			self.skipTest("No second ward with beds on this site.")
 		get_bed_board(other_wards[0])
