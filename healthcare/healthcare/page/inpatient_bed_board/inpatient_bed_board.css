@@ -1,0 +1,53 @@
+.bed-board-summary {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 16px;
+}
+
+.bed-board-summary .summary-pill {
+	padding: 6px 12px;
+	border-radius: 16px;
+	background: var(--control-bg);
+	font-size: var(--text-sm);
+}
+
+.bed-board-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+	gap: 12px;
+}
+
+.bed-board-card {
+	border: 1px solid var(--border-color);
+	border-radius: 8px;
+	padding: 12px;
+	background: var(--card-bg);
+}
+
+.bed-board-card .bed-label {
+	font-weight: 600;
+	margin-bottom: 6px;
+}
+
+.bed-board-card .readiness {
+	font-size: var(--text-sm);
+	color: var(--text-muted);
+	margin-bottom: 4px;
+}
+
+.bed-board-card .occupancy {
+	font-size: var(--text-sm);
+}
+
+.bed-board-toolbar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 12px;
+	margin-bottom: 16px;
+}
+
+.bed-board-toolbar .ward-field {
+	min-width: 240px;
+}
