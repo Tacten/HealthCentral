@@ -113,9 +113,9 @@ def process_patient_transfer(
 		)
 		return {
 			"transfer_request": request.name,
-			"message": _("Transfer request {0} submitted. Occupancy updates when the workflow completes.").format(
-				frappe.bold(request.name)
-			),
+			"message": _(
+				"Transfer request {0} submitted. Occupancy updates when the workflow completes."
+			).format(frappe.bold(request.name)),
 		}
 
 	_validate_transfer_suitability(inpatient_record, service_unit, suitability_override_reason)
@@ -154,7 +154,9 @@ def create_transfer_request(
 	elif arrival_confirmation_required():
 		status = STATUS_PENDING_ARRIVAL
 	else:
-		frappe.throw(_("Workflow transfer was requested but neither approval nor arrival confirmation applies."))
+		frappe.throw(
+			_("Workflow transfer was requested but neither approval nor arrival confirmation applies.")
+		)
 
 	doc = frappe.get_doc(
 		{
@@ -255,9 +257,9 @@ def _complete_transfer_request(request) -> None:
 	inpatient_record = frappe.get_doc("Inpatient Record", request.inpatient_record)
 	if active_ward_bed(inpatient_record) != request.from_service_unit:
 		frappe.throw(
-			_("The patient is no longer on {0}; complete the transfer manually or cancel this request.").format(
-				frappe.bold(request.from_service_unit)
-			),
+			_(
+				"The patient is no longer on {0}; complete the transfer manually or cancel this request."
+			).format(frappe.bold(request.from_service_unit)),
 			title=_("Source Bed Changed"),
 		)
 
@@ -290,7 +292,9 @@ def _complete_transfer_request(request) -> None:
 	)
 
 
-def _validate_transfer_suitability(inpatient_record, service_unit: str, suitability_override_reason: str | None):
+def _validate_transfer_suitability(
+	inpatient_record, service_unit: str, suitability_override_reason: str | None
+):
 	from healthcare.healthcare.bed_management.bed_suitability import enforce_bed_suitability
 
 	enforce_bed_suitability(
@@ -320,9 +324,9 @@ def record_transfer_history(
 		last_row = frappe.get_doc("Inpatient Transfer History", last)
 		if last_row.to_service_unit != from_service_unit:
 			frappe.throw(
-				_("Transfer history is out of sequence: expected source {0} after last destination {1}.").format(
-					frappe.bold(from_service_unit), frappe.bold(last_row.to_service_unit)
-				),
+				_(
+					"Transfer history is out of sequence: expected source {0} after last destination {1}."
+				).format(frappe.bold(from_service_unit), frappe.bold(last_row.to_service_unit)),
 				title=_("Transfer History"),
 			)
 

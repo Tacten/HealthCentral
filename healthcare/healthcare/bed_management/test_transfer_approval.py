@@ -6,10 +6,10 @@ from frappe.utils import now_datetime
 from healthcare.healthcare.api.bed_board import resolve_board_ward
 from healthcare.healthcare.bed_management.operational_readiness import VACANT
 from healthcare.healthcare.bed_management.transfer_approval import (
-	approve_transfer_request,
-	reject_transfer_request,
 	STATUS_PENDING_APPROVAL,
 	STATUS_REJECTED,
+	approve_transfer_request,
+	reject_transfer_request,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient

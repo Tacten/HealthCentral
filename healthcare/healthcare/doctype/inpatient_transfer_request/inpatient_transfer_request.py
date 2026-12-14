@@ -5,8 +5,6 @@ from __future__ import annotations
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import now_datetime
-
 from healthcare.healthcare.bed_management.transfer_approval import (
 	approve_transfer_request,
 	confirm_transfer_arrival,
@@ -22,7 +20,10 @@ class InpatientTransferRequest(Document):
 		if not previous:
 			return
 		if previous.status in ("Completed", "Rejected", "Cancelled") and self.status != previous.status:
-			frappe.throw(_("Completed or closed transfer requests cannot be reopened."), title=_("Not Permitted"))
+			frappe.throw(
+				_("Completed or closed transfer requests cannot be reopened."),
+				title=_("Not Permitted"),
+			)
 
 	@frappe.whitelist()
 	def approve(self):
