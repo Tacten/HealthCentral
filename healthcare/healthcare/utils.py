@@ -525,7 +525,7 @@ def get_inpatient_services_to_invoice(patient, company):
 					"service": service_unit_type.item,
 					"qty": qty,
 					"date": inpatient_occupancy.scheduled_date,
-					"billing_cutoff": billing_cutoff,
+					"billing_cutoff": frappe.utils.format_datetime(billing_cutoff),
 				}
 			)
 

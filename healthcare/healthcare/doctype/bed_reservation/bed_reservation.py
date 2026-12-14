@@ -86,13 +86,17 @@ class BedReservation(Document):
 
 		if self.docstatus == 1:
 			previous = self.get_doc_before_save()
-			if previous and get_datetime(self.expected_admission) != get_datetime(
-				previous.expected_admission
-			):
-				frappe.throw(
-					_("Use Extend Reservation to change expected admission after submit."),
-					title=_("Use Extend API"),
-				)
+			if previous:
+				if get_datetime(self.expected_admission) != get_datetime(previous.expected_admission):
+					frappe.throw(
+						_("Use Extend Reservation to change expected admission after submit."),
+						title=_("Use Extend API"),
+					)
+				if self.status != previous.status:
+					frappe.throw(
+						_("Use Release Reservation to change reservation status after submit."),
+						title=_("Use Controlled Action"),
+					)
 
 		if self.docstatus == 0 and not bed_available_for_reservation_draft(
 			self.service_unit,
@@ -144,6 +148,8 @@ class BedReservation(Document):
 
 @frappe.whitelist()
 def extend_bed_reservation(name: str, new_expected_admission: str, reason: str | None = None) -> str:
+	if not isinstance(name, str):
+		frappe.throw(_("Invalid reservation."))
 	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
 	assert_bed_reservations_enabled()
 	assert_user_may_access_bed_reservation(name)
@@ -180,6 +186,8 @@ def extend_bed_reservation(name: str, new_expected_admission: str, reason: str |
 
 @frappe.whitelist()
 def release_bed_reservation(name: str, reason: str | None = None) -> None:
+	if not isinstance(name, str):
+		frappe.throw(_("Invalid reservation."))
 	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
 	assert_bed_reservations_enabled()
 	assert_user_may_access_bed_reservation(name)

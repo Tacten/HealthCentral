@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 from frappe.utils import flt, get_datetime
 
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
@@ -67,7 +68,7 @@ class HealthcareSalesInvoice(SalesInvoice):
 					checked_item.get("dn"), self.patient
 				):
 					frappe.throw(
-						frappe._("Inpatient Occupancy {0} does not belong to patient {1}.").format(
+						_("Inpatient Occupancy {0} does not belong to patient {1}.").format(
 							checked_item.get("dn"), self.patient
 						)
 					)
