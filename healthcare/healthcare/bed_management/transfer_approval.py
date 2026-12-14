@@ -330,7 +330,18 @@ def _complete_transfer_request(request) -> None:
 		request.to_service_unit,
 		request.suitability_override_reason,
 	)
+	held_home_beds_to_release: list[str] = []
 	if active_procedure_bed(inpatient_record) == request.from_service_unit:
+		from healthcare.healthcare.bed_management.procedure_hold import (
+			held_home_beds_for_record,
+			open_home_bed_service_units,
+		)
+
+		held_home_beds_to_release = list(
+			dict.fromkeys(
+				open_home_bed_service_units(inpatient_record) + held_home_beds_for_record(inpatient_record)
+			)
+		)
 		_release_held_ward_beds(
 			inpatient_record,
 			check_in,
@@ -343,6 +354,16 @@ def _complete_transfer_request(request) -> None:
 		check_in,
 		suitability_override_reason=request.suitability_override_reason,
 	)
+	if held_home_beds_to_release:
+		from healthcare.healthcare.bed_management.procedure_hold import (
+			release_held_home_beds_after_vacate,
+		)
+
+		release_held_home_beds_after_vacate(
+			[home_bed for home_bed in held_home_beds_to_release if home_bed != request.to_service_unit],
+			reason=_("Home bed hold released after inter-ward transfer from procedure."),
+			inpatient_record=inpatient_record.name,
+		)
 	record_transfer_history(
 		inpatient_record,
 		request.from_service_unit,

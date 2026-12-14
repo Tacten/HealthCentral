@@ -153,8 +153,11 @@ def extend_bed_reservation(name: str, new_expected_admission: str, reason: str |
 	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
 	assert_bed_reservations_enabled()
 	assert_user_may_access_bed_reservation(name)
+	status = frappe.db.get_value("Bed Reservation", name, "status", for_update=True)
+	if status != RESERVATION_ACTIVE:
+		frappe.throw(_("Only active reservations can be extended."))
 	reservation = frappe.get_doc("Bed Reservation", name)
-	if reservation.docstatus != 1 or reservation.status != RESERVATION_ACTIVE:
+	if reservation.docstatus != 1:
 		frappe.throw(_("Only active reservations can be extended."))
 
 	reason = (reason or "").strip()

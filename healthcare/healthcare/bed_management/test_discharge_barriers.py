@@ -119,3 +119,54 @@ class TestDischargeBarriers(HealthcareTestSuite):
 
 		rows = {row["service_unit"]: row for row in get_bed_board(ward)["beds"]}
 		self.assertTrue(rows[bed.name]["occupancy"]["discharge_scheduled"])
+
+	def test_unbilled_services_barrier_blocks_discharge(self):
+		frappe.db.set_single_value("Healthcare Settings", "allow_discharge_despite_unbilled_services", 0)
+		frappe.db.set_single_value("Healthcare Settings", "automatically_generate_billable", 0)
+		frappe.clear_cache(doctype="Healthcare Settings")
+
+		bed = create_beds("_Test Dsch Barrier Unbilled")[0]
+		bed.operational_readiness = VACANT
+		bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		schedule_discharge(frappe.as_json({"patient": patient}))
+		ip_record.reload()
+
+		with self.assertRaises(DischargeBarrierError):
+			discharge_patient(ip_record)
+		self.assertTrue(any(b.code == "unbilled_services" for b in collect_discharge_barriers(ip_record)))
+
+	def test_authorised_override_records_audit(self):
+		bed = create_beds("_Test Dsch Barrier Override")[0]
+		bed.operational_readiness = VACANT
+		bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		schedule_discharge(frappe.as_json({"patient": patient}))
+		ip_record.reload()
+
+		frappe.db.set_single_value("Healthcare Settings", "allow_discharge_despite_unbilled_services", 0)
+		frappe.db.set_single_value("Healthcare Settings", "automatically_generate_billable", 0)
+		frappe.clear_cache(doctype="Healthcare Settings")
+
+		discharge_patient(ip_record, discharge_barrier_override_reason="Night supervisor approved")
+
+		self.assertTrue(
+			frappe.db.exists(
+				"Bed Allocation Audit",
+				{
+					"inpatient_record": ip_record.name,
+					"action": "Discharge Barrier Override",
+					"override_reason": "Night supervisor approved",
+				},
+			)
+		)
