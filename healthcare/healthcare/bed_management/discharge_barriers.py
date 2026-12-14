@@ -8,9 +8,7 @@ import frappe
 from frappe import _
 from frappe.utils import get_link_to_form
 
-DISCHARGE_BARRIER_OVERRIDE_ROLES = frozenset(
-	{"Healthcare Administrator", "System Manager", "Physician"}
-)
+DISCHARGE_BARRIER_OVERRIDE_ROLES = frozenset({"Healthcare Administrator", "System Manager", "Physician"})
 
 
 class DischargeBarrierError(frappe.ValidationError):
@@ -36,7 +34,10 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 	settings = _settings()
 	barriers: list[DischargeBarrier] = []
 
-	if settings.discharge_barrier_unbilled_services and not settings.allow_discharge_despite_unbilled_services:
+	if (
+		settings.discharge_barrier_unbilled_services
+		and not settings.allow_discharge_despite_unbilled_services
+	):
 		barrier = _unbilled_services_barrier(inpatient_record)
 		if barrier:
 			barriers.append(barrier)
@@ -49,10 +50,7 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 		if barrier:
 			barriers.append(barrier)
 
-	if (
-		settings.validate_nursing_checklists
-		and settings.discharge_barrier_mandatory_nursing_tasks
-	):
+	if settings.validate_nursing_checklists and settings.discharge_barrier_mandatory_nursing_tasks:
 		barrier = _mandatory_nursing_tasks_barrier(inpatient_record)
 		if barrier:
 			barriers.append(barrier)
@@ -65,9 +63,7 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 	return barriers
 
 
-def enforce_discharge_barriers(
-	inpatient_record, *, override_reason: str | None = None
-) -> None:
+def enforce_discharge_barriers(inpatient_record, *, override_reason: str | None = None) -> None:
 	barriers = collect_discharge_barriers(inpatient_record)
 	if not barriers:
 		return
@@ -85,13 +81,9 @@ def enforce_discharge_barriers(
 			if barrier.code in html_message_barriers
 			else frappe.utils.escape_html(barrier.message)
 		)
-		lines += (
-			f"<li><strong>{frappe.utils.escape_html(barrier.title)}</strong>: {body}</li>"
-		)
+		lines += f"<li><strong>{frappe.utils.escape_html(barrier.title)}</strong>: {body}</li>"
 	frappe.throw(
-		_("Discharge cannot be completed until these barriers are resolved:{0}").format(
-			f"<ul>{lines}</ul>"
-		),
+		_("Discharge cannot be completed until these barriers are resolved:{0}").format(f"<ul>{lines}</ul>"),
 		DischargeBarrierError,
 		title=_("Discharge Barriers"),
 		is_minimizable=True,

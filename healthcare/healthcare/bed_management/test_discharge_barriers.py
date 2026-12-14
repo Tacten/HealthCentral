@@ -52,7 +52,9 @@ class TestDischargeBarriers(HealthcareTestSuite):
 		self.assertEqual(
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
 		)
-		self.assertEqual(VACANT, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+		self.assertEqual(
+			VACANT, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
 
 	def test_completed_discharge_enters_cleaning_after_checkout(self):
 		bed = create_beds("_Test Dsch Barrier Done")[0]
