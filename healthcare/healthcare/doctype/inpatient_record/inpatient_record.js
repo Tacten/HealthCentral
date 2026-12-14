@@ -587,7 +587,6 @@ let transfer_for_procedure_dialog = function (frm) {
 				args: {
 					service_unit: service_unit,
 					check_in: check_in,
-					leave_from: leave_from,
 					txred: 1,
 				},
 				freeze_message: __("Process Transfer"),
