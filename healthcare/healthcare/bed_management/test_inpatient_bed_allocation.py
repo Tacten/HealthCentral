@@ -13,6 +13,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	admit_patient,
+	check_out_inpatient,
 	schedule_discharge,
 	transfer_patient,
 )
@@ -178,9 +179,18 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 		self.assertTrue(close_invoiced_open_occupancy(first_occ))
 
 		ip_record.reload()
-		self.assertEqual(1, len(ip_record.inpatient_occupancies))
-		self.assertEqual(1, ip_record.inpatient_occupancies[0].left)
-		self.assertEqual(1, ip_record.inpatient_occupancies[0].invoiced)
+		row = ip_record.inpatient_occupancies[0]
+		self.assertEqual(0, row.left)
+		self.assertEqual(1, row.invoiced)
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
+		)
+
+		check_out_inpatient(ip_record)
+		ip_record.save(ignore_permissions=True)
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
+		)
 
 	def test_admit_rejects_blocked_bed(self):
 		bed = create_beds("_Test Admit Blocked")[0]
