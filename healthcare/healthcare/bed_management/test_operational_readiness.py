@@ -158,3 +158,19 @@ class TestBedOperationalReadiness(HealthcareTestSuite):
 		self.assertEqual(
 			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"), CLEANING
 		)
+
+	def test_operational_readiness_change_preserves_occupied_status(self):
+		bed = create_beds("_Test Op Keeps Occ")[0]
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
+		)
+
+		transition_operational_readiness(bed.name, CLEANING)
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
+		)

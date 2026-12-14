@@ -66,7 +66,7 @@ class HealthcareServiceUnit(NestedSet):
 			self.allow_appointments = service_unit_type.allow_appointments
 			self.inpatient_occupancy = service_unit_type.inpatient_occupancy
 
-			if self.inpatient_occupancy and self.occupancy_status != "":
+			if self.inpatient_occupancy and not self.occupancy_status:
 				self.occupancy_status = "Vacant"
 
 			if self.inpatient_occupancy and not self.operational_readiness:
@@ -136,6 +136,8 @@ class HealthcareServiceUnit(NestedSet):
 			new_state,
 			reason=getattr(self.flags, "transition_reason", None),
 		)
+		self.flags.previous_operational_readiness = None
+		self.flags.transition_reason = None
 		if self.operational_readiness_change_reason:
 			frappe.db.set_value(
 				"Healthcare Service Unit",
