@@ -141,8 +141,8 @@ class InpatientRecord(Document):
 		create_orders_from_treatment_counselling(self)
 
 	@frappe.whitelist()
-	def discharge(self):
-		discharge_patient(self)
+	def discharge(self, discharge_barrier_override_reason=None):
+		discharge_patient(self, discharge_barrier_override_reason=discharge_barrier_override_reason)
 
 	@frappe.whitelist()
 	def transfer(
@@ -510,9 +510,13 @@ def service_unit_occupied_by_other_patients(service_unit: str, inpatient_record_
 	)
 
 
-def check_out_inpatient(inpatient_record):
+def check_out_inpatient(inpatient_record, *, apply_post_discharge_readiness: bool = False):
 	if not inpatient_record.inpatient_occupancies:
 		return
+
+	from healthcare.healthcare.bed_management.post_discharge_readiness import (
+		set_operational_readiness_after_discharge,
+	)
 
 	checked_out_units: list[str] = []
 	for inpatient_occupancy in inpatient_record.inpatient_occupancies:
@@ -521,20 +525,26 @@ def check_out_inpatient(inpatient_record):
 			inpatient_occupancy.check_out = inpatient_occupancy.check_out or now_datetime()
 			checked_out_units.append(inpatient_occupancy.service_unit)
 
+	inpatient_record.save(ignore_permissions=True)
+
 	for service_unit in checked_out_units:
 		if service_unit_occupied_by_other_patients(service_unit, inpatient_record.name):
 			continue
 		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
+		if apply_post_discharge_readiness:
+			set_operational_readiness_after_discharge(
+				service_unit, inpatient_record=inpatient_record.name
+			)
 
 
-def discharge_patient(inpatient_record):
-	validate_nursing_tasks(inpatient_record)
+def discharge_patient(inpatient_record, discharge_barrier_override_reason=None):
+	from healthcare.healthcare.bed_management.discharge_barriers import enforce_discharge_barriers
 
-	validate_inpatient_invoicing(inpatient_record)
+	enforce_discharge_barriers(
+		inpatient_record, override_reason=discharge_barrier_override_reason
+	)
 
-	validate_incomplete_service_requests(inpatient_record)
-
-	check_out_inpatient(inpatient_record)
+	check_out_inpatient(inpatient_record, apply_post_discharge_readiness=True)
 	inpatient_record.discharge_datetime = now_datetime()
 	inpatient_record.status = "Discharged"
 
@@ -719,13 +729,42 @@ def transfer_patient(
 	suitability_override_reason=None,
 	allocation_action="Transfer",
 ):
-	if any(
+	from healthcare.healthcare.bed_management.procedure_hold import (
+		apply_held_for_return_on_home_beds,
+		complete_procedure_reassignment,
+		complete_procedure_return_to_home,
+		held_home_beds_for_record,
+		open_home_bed_service_units,
+		open_procedure_service_units,
+		release_held_home_beds_after_vacate,
+		vacate_procedure_units_if_clear,
+	)
+
+	home_beds = open_home_bed_service_units(inpatient_record)
+	procedure_context = bool(
+		open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record)
+	)
+	held_homes_to_release: list[str] = []
+	units_to_vacate_after_save: list[str] = []
+
+	if procedure_context and not txred:
+		if service_unit in home_beds:
+			closed_units = complete_procedure_return_to_home(inpatient_record, service_unit, check_in)
+			inpatient_record.save(ignore_permissions=True)
+			vacate_procedure_units_if_clear(closed_units, inpatient_record.name)
+			return
+
+		closed_procedure_units, held_homes_to_release = complete_procedure_reassignment(
+			inpatient_record, check_in
+		)
+		units_to_vacate_after_save = closed_procedure_units + held_homes_to_release
+	elif any(
 		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
 		for inpat_occup in inpatient_record.inpatient_occupancies
 	):
 		return
 
-	assert_service_unit_allocatable_for_admission(service_unit)
+	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
 
 	from healthcare.healthcare.bed_management.bed_suitability import (
 		enforce_bed_suitability,
@@ -746,6 +785,9 @@ def transfer_patient(
 			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
 				inpat_occup.left = 1
 
+	if txred:
+		apply_held_for_return_on_home_beds(inpatient_record)
+
 	item_line = inpatient_record.append("inpatient_occupancies", {})
 	item_line.service_unit = service_unit
 	item_line.check_in = check_in
@@ -753,6 +795,19 @@ def transfer_patient(
 		item_line.transferred_for_procedure = 1
 
 	inpatient_record.save(ignore_permissions=True)
+
+	if units_to_vacate_after_save:
+		vacate_procedure_units_if_clear(units_to_vacate_after_save, inpatient_record.name)
+	if held_homes_to_release:
+		release_held_home_beds_after_vacate(
+			held_homes_to_release,
+			reason=_("Home bed hold released after reassignment from procedure."),
+			inpatient_record=inpatient_record.name,
+		)
+
+	from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
+
+	complete_reservations_for_admission(inpatient_record.patient, service_unit)
 
 	frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
 

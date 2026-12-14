@@ -148,11 +148,16 @@ class InpatientBedBoard {
 				"Vacant",
 			)}</div>`;
 			if (occ && occ.phi_visible && occ.inpatient_record) {
+				const scheduled = occ.discharge_scheduled
+					? `<span class="badge badge-warning" style="margin-left: 6px;">${__(
+							"Discharge Scheduled",
+					  )}</span>`
+					: "";
 				occupancy_html = `
 					<div class="occupancy">
 						<a href="/app/inpatient-record/${encodeURIComponent(occ.inpatient_record)}">
 							${frappe.utils.escape_html(occ.patient_name || occ.patient)}
-						</a>
+						</a>${scheduled}
 					</div>`;
 			} else if (occ && occ.occupied) {
 				occupancy_html = `<div class="occupancy text-muted">${__(

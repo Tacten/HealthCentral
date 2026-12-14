@@ -158,6 +158,12 @@ frappe.ui.form.on("Inpatient Record", {
 			}
 		}
 
+		if (!frm.doc.__islocal && frm.doc.status === "Discharge Scheduled") {
+			show_discharge_scheduled_intro(frm);
+		} else {
+			frm.set_intro();
+		}
+
 		frm.add_custom_button(
 			__("Clinical Note"),
 			function () {
@@ -233,15 +239,8 @@ let discharge_patient = function (frm) {
 	`;
 
 	frappe.confirm(message, () => {
-		frappe.call({
-			doc: frm.doc,
-			method: "discharge",
-			callback: function (data) {
-				if (!data.exc) {
-					frm.reload_doc();
-				}
-			},
-			freeze: true,
+		frappe_call_with_discharge_barrier_override({
+			frm,
 			freeze_message: __("Processing Inpatient Discharge"),
 		});
 	});
@@ -923,6 +922,100 @@ function frappe_call_with_suitability_override({
 		});
 	};
 	attempt(null);
+}
+
+function show_discharge_scheduled_intro(frm) {
+	frm.set_intro(
+		__(
+			"Discharge is scheduled. The patient remains in bed until discharge completes.",
+		),
+		"blue",
+	);
+	frappe
+		.xcall(
+			"healthcare.healthcare.bed_management.discharge_barriers.preview_discharge_barriers",
+			{ inpatient_record: frm.doc.name },
+		)
+		.then(barriers => {
+			if (!barriers || !barriers.length) {
+				return;
+			}
+			const lines = barriers
+				.map(
+					b =>
+						`<li><strong>${frappe.utils.escape_html(
+							b.title,
+						)}</strong></li>`,
+				)
+				.join("");
+			frm.set_intro(
+				`${__(
+					"Discharge is scheduled. Resolve these barriers before completing discharge:",
+				)}<ul class="mb-0">${lines}</ul>`,
+				"orange",
+			);
+		});
+}
+
+function frappe_call_with_discharge_barrier_override({ frm, freeze_message }) {
+	const attempt = override_reason => {
+		const args = {};
+		if (override_reason) {
+			args.discharge_barrier_override_reason = override_reason;
+		}
+		const prompt_override = () => {
+			frappe.prompt(
+				{
+					fieldname: "reason",
+					fieldtype: "Small Text",
+					label: __("Override Reason"),
+					reqd: 1,
+				},
+				values => attempt(values.reason),
+				__("Discharge Barrier Override"),
+				__("Proceed"),
+			);
+		};
+		frappe.call({
+			doc: frm.doc,
+			method: "discharge",
+			args,
+			callback: function (data) {
+				if (
+					data.exc &&
+					discharge_barrier_server_messages_include_block(data._server_messages)
+				) {
+					prompt_override();
+					return;
+				}
+				if (!data.exc) {
+					frm.reload_doc();
+				}
+			},
+			error: function (r) {
+				if (discharge_barrier_server_messages_include_block(r?._server_messages)) {
+					prompt_override();
+				}
+			},
+			freeze: true,
+			freeze_message: freeze_message,
+		});
+	};
+	attempt(null);
+}
+
+function discharge_barrier_server_messages_include_block(server_messages) {
+	if (!server_messages) {
+		return false;
+	}
+	try {
+		return JSON.parse(server_messages).some(row => {
+			const parsed = JSON.parse(row);
+			return parsed.title === __("Discharge Barriers");
+		});
+	} catch (e) {
+		return false;
+	}
 }
 
 function bed_suitability_server_messages_include_warning(server_messages) {

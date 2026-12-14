@@ -164,6 +164,7 @@ scheduler_events = {
 	],
 	"hourly": [
 		"healthcare.healthcare.api.nursing_tasks.lapse_missed_tasks",
+		"healthcare.healthcare.bed_management.bed_reservation.expire_due_bed_reservations",
 	],
 	"daily": [
 		"healthcare.healthcare.doctype.patient_appointment.patient_appointment.update_appointment_status",

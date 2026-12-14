@@ -132,7 +132,8 @@ def _occupancy_by_bed(bed_names: list[str]) -> dict[str, dict]:
 		return {}
 	rows = frappe.db.sql(
 		"""
-		select io.service_unit, ir.patient, ir.name as inpatient_record, io.check_in
+		select io.service_unit, ir.patient, ir.name as inpatient_record, ir.status as inpatient_status,
+			io.check_in
 		from `tabInpatient Occupancy` io
 		inner join `tabInpatient Record` ir on ir.name = io.parent
 		where io.left = 0 and io.service_unit in %(beds)s
@@ -156,7 +157,7 @@ def _patient_display(occupancy: dict) -> dict:
 	if occupancy.get("check_in"):
 		elapsed_seconds = time_diff_in_seconds(now_datetime(), occupancy["check_in"])
 
-	return {
+	payload = {
 		"occupied": True,
 		"phi_visible": True,
 		"patient": patient,
@@ -165,6 +166,9 @@ def _patient_display(occupancy: dict) -> dict:
 		"check_in": occupancy.get("check_in"),
 		"elapsed_seconds": elapsed_seconds,
 	}
+	if occupancy.get("inpatient_status") == "Discharge Scheduled":
+		payload["discharge_scheduled"] = True
+	return payload
 
 
 def build_summary(beds: list[dict]) -> dict:

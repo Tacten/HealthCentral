@@ -36,10 +36,21 @@
   "inpatient_settings_section",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
+  "bed_reservation_enabled",
+  "bed_reservation_grace_hours",
+  "bed_post_discharge_cleaning_required",
   "transfer_approval_mode",
   "transfer_approval_wards",
   "require_transfer_arrival_confirmation",
   "require_transfer_reason",
+  "bed_suitability_hard_block_gender",
+  "bed_suitability_hard_block_isolation",
+  "bed_suitability_hard_block_care_level",
+  "discharge_barrier_section",
+  "discharge_barrier_unbilled_services",
+  "discharge_barrier_pending_services",
+  "discharge_barrier_mandatory_nursing_tasks",
+  "discharge_barrier_patient_at_procedure",
   "column_break_bed_mgmt",
   "allow_discharge_despite_unbilled_services",
   "allow_discharge_despite_pending_healthcare_services",
@@ -373,6 +384,28 @@
    "label": "Restrict Allocatable Beds to Vacant Only"
   },
   {
+   "default": "0",
+   "description": "When enabled, authorised users can reserve inpatient beds for planned admissions.",
+   "fieldname": "bed_reservation_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Bed Reservations"
+  },
+  {
+   "default": "4",
+   "depends_on": "eval:doc.bed_reservation_enabled",
+   "description": "Hours after expected admission before an unlinked reservation expires.",
+   "fieldname": "bed_reservation_grace_hours",
+   "fieldtype": "Float",
+   "label": "Reservation Grace Period (Hours)"
+  },
+  {
+   "default": "1",
+   "description": "When enabled, beds enter Cleaning with a housekeeping task after completed discharge. When disabled, beds move to Ready or Vacant per allocatable settings.",
+   "fieldname": "bed_post_discharge_cleaning_required",
+   "fieldtype": "Check",
+   "label": "Require Post-Discharge Cleaning"
+  },
+  {
    "default": "Off",
    "description": "When enabled, inter-ward transfers need destination ward approval before occupancy changes.",
    "fieldname": "transfer_approval_mode",
@@ -421,6 +454,40 @@
    "fieldname": "bed_suitability_hard_block_care_level",
    "fieldtype": "Check",
    "label": "Hard Block Care Level Suitability Mismatches"
+  },
+  {
+   "fieldname": "discharge_barrier_section",
+   "fieldtype": "Section Break",
+   "label": "Discharge Barriers"
+  },
+  {
+   "default": "1",
+   "description": "Block completed discharge while unbilled services remain unless override is allowed globally or by role.",
+   "fieldname": "discharge_barrier_unbilled_services",
+   "fieldtype": "Check",
+   "label": "Barrier: Unbilled Services"
+  },
+  {
+   "default": "1",
+   "description": "Block completed discharge while submitted service requests are not completed.",
+   "fieldname": "discharge_barrier_pending_services",
+   "fieldtype": "Check",
+   "label": "Barrier: Incomplete Service Requests"
+  },
+  {
+   "default": "1",
+   "depends_on": "eval:doc.validate_nursing_checklists",
+   "description": "Block completed discharge while mandatory nursing checklist tasks are open.",
+   "fieldname": "discharge_barrier_mandatory_nursing_tasks",
+   "fieldtype": "Check",
+   "label": "Barrier: Mandatory Nursing Tasks"
+  },
+  {
+   "default": "1",
+   "description": "Block completed discharge while the patient is recorded at a procedure or OT location.",
+   "fieldname": "discharge_barrier_patient_at_procedure",
+   "fieldtype": "Check",
+   "label": "Barrier: Patient at Procedure Location"
   },
   {
    "fieldname": "column_break_bed_mgmt",
