@@ -116,6 +116,12 @@ class EmergencyRecord(Document):
 		self.save()
 
 	def occupy_service_unit(self, service_unit, check_in):
+		from healthcare.healthcare.bed_management.bed_unit_policy import (
+			assert_bed_not_deactivated_for_assignment,
+		)
+
+		assert_bed_not_deactivated_for_assignment(service_unit)
+
 		current_status = frappe.db.get_value(
 			"Healthcare Service Unit", service_unit, "occupancy_status", for_update=True
 		)
