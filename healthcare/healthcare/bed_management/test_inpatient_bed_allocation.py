@@ -103,7 +103,7 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 		admit_patient(ip_record, bed_a.name, now_datetime())
 		ip_record.reload()
 
-		transfer_patient(ip_record, bed_b.name, now_datetime())
+		ip_record.transfer(bed_b.name, now_datetime(), leave_from=bed_a.name)
 		ip_record.reload()
 
 		self.assertEqual(

@@ -396,9 +396,7 @@ def create_inpatient_record(admission_order):
 			"Patient Appointment", encounter.appointment, "insurance_policy"
 		)
 	if insurance_policy:
-		policy_patient = frappe.db.get_value(
-			"Patient Insurance Policy", insurance_policy, "patient"
-		)
+		policy_patient = frappe.db.get_value("Patient Insurance Policy", insurance_policy, "patient")
 		if policy_patient != admission_order["patient"]:
 			insurance_policy = None
 	inpatient_record.insurance_policy = insurance_policy
@@ -642,16 +640,16 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 
 	assert_service_unit_allocatable_for_admission(service_unit)
 
-	item_line = inpatient_record.append("inpatient_occupancies", {})
-	item_line.service_unit = service_unit
-	item_line.check_in = check_in
-
-	if txred:
-		item_line.transferred_for_procedure = 1
-	else:
+	if not txred:
 		for inpat_occup in inpatient_record.inpatient_occupancies:
 			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
 				inpat_occup.left = 1
+
+	item_line = inpatient_record.append("inpatient_occupancies", {})
+	item_line.service_unit = service_unit
+	item_line.check_in = check_in
+	if txred:
+		item_line.transferred_for_procedure = 1
 
 	inpatient_record.save(ignore_permissions=True)
 
