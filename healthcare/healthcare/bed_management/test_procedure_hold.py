@@ -174,6 +174,10 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
 			(VACANT, READY),
 		)
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", home_bed.name, "occupancy_status")
+		)
+		self.assertTrue(is_bed_in_open_allocatable_pool(home_bed.name))
 		self.assertFalse(
 			any(
 				not row.left and not row.transferred_for_procedure and row.service_unit == home_bed.name
