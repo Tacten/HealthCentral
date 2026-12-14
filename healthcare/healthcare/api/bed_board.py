@@ -64,6 +64,7 @@ def list_wards_with_beds() -> list[dict]:
 		inner join `tabHealthcare Service Unit` grp
 			on grp.lft <= bed.lft and grp.rgt >= bed.rgt and grp.is_group = 1
 		where bed.is_group = 0 and bed.inpatient_occupancy = 1
+			and ifnull(bed.bed_unit_deactivated, 0) = 0
 			and not exists (
 				select 1
 				from `tabHealthcare Service Unit` inner_grp
@@ -113,6 +114,7 @@ def _beds_in_ward(ward: str) -> list[dict]:
 			"rgt": ["<=", bounds.rgt],
 			"is_group": 0,
 			"inpatient_occupancy": 1,
+			"bed_unit_deactivated": 0,
 		},
 		fields=[
 			"name",
