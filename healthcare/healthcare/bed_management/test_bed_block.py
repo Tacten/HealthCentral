@@ -100,3 +100,14 @@ class TestBedBlock(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"), BLOCKED
 		)
 		frappe.set_user("Administrator")
+
+	def test_nurse_without_ward_assignment_cannot_block(self):
+		from healthcare.tests.test_chart_access import TestChartAccess
+
+		TestChartAccess.make_nurse(self)
+		bed = create_beds("_Test Nurse No Ward")[0]
+		frappe.clear_cache(user=NURSE)
+		frappe.set_user(NURSE)
+		with self.assertRaises(frappe.PermissionError):
+			block_bed(bed.name, "Should fail")
+		frappe.set_user("Administrator")
