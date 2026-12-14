@@ -25,7 +25,7 @@ from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.bed_management.operational_readiness import (
 	assert_service_unit_allocatable_for_admission,
-	bed_has_active_assignment,
+	has_active_emergency_occupancy,
 )
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
@@ -449,6 +449,22 @@ def set_ip_child_records(inpatient_record, inpatient_record_child, encounter_chi
 			table.set(df.fieldname, item.get(df.fieldname))
 
 
+def service_unit_occupied_by_other_patients(service_unit: str, inpatient_record_name: str) -> bool:
+	if has_active_emergency_occupancy(service_unit):
+		return True
+	return bool(
+		frappe.db.exists(
+			"Inpatient Occupancy",
+			{
+				"service_unit": service_unit,
+				"left": 0,
+				"parenttype": "Inpatient Record",
+				"parent": ["!=", inpatient_record_name],
+			},
+		)
+	)
+
+
 def check_out_inpatient(inpatient_record):
 	if not inpatient_record.inpatient_occupancies:
 		return
@@ -461,7 +477,7 @@ def check_out_inpatient(inpatient_record):
 			checked_out_units.append(inpatient_occupancy.service_unit)
 
 	for service_unit in checked_out_units:
-		if bed_has_active_assignment(service_unit):
+		if service_unit_occupied_by_other_patients(service_unit, inpatient_record.name):
 			continue
 		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
 
