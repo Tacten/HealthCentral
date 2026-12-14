@@ -5,6 +5,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 from frappe.model.document import Document
+
 from healthcare.healthcare.bed_management.transfer_approval import (
 	approve_transfer_request,
 	confirm_transfer_arrival,

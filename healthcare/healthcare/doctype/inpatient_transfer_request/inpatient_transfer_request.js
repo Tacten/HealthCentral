@@ -24,9 +24,9 @@ frappe.ui.form.on("Inpatient Transfer Request", {
 			});
 		}
 		if (frm.doc.status === "Pending Arrival") {
-			frm.add_custom_button(__("Confirm Arrival"), () => frm.call("confirm_arrival")).addClass(
-				"btn-primary",
-			);
+			frm.add_custom_button(__("Confirm Arrival"), () =>
+				frm.call("confirm_arrival"),
+			).addClass("btn-primary");
 		}
 	},
 });
