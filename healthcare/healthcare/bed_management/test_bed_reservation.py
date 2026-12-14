@@ -1,0 +1,133 @@
+# Copyright (c) 2025, Tacten and contributors
+
+import frappe
+from frappe.utils import add_to_date, get_datetime, now_datetime
+
+from healthcare.healthcare.bed_management.bed_reservation import (
+	RESERVATION_ACTIVE,
+	RESERVATION_EXPIRED,
+	expire_due_bed_reservations,
+	patient_has_active_reservation_for_bed,
+)
+from healthcare.healthcare.bed_management.operational_readiness import RESERVED, VACANT
+from healthcare.healthcare.doctype.bed_reservation.bed_reservation import (
+	extend_bed_reservation,
+	release_bed_reservation,
+)
+from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
+from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
+from healthcare.tests.utils import HealthcareTestSuite
+
+
+class TestBedReservation(HealthcareTestSuite):
+	def setUp(self):
+		frappe.db.set_single_value("Healthcare Settings", "bed_reservation_enabled", 1)
+		frappe.db.set_single_value("Healthcare Settings", "bed_reservation_grace_hours", 4)
+
+	def test_reservation_sets_reserved_without_occupancy(self):
+		bed = create_beds("_Test Reserve Bed")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+		self.assertEqual(
+			RESERVED, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertFalse(frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}))
+		self.assertEqual(reservation.status, RESERVATION_ACTIVE)
+
+	def test_overlapping_reservation_rejected(self):
+		bed = create_beds("_Test Reserve Overlap")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+
+		expected = add_to_date(now_datetime(), hours=3)
+		create_submitted_reservation(bed.name, patients[0], expected)
+
+		overlap = new_reservation_doc(bed.name, patients[1], expected)
+		with self.assertRaises(frappe.ValidationError):
+			overlap.submit()
+
+	def test_admit_linked_patient_releases_reservation(self):
+		bed = create_beds("_Test Reserve Admit")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=1))
+
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+
+		self.assertFalse(patient_has_active_reservation_for_bed(patient, bed.name))
+		self.assertTrue(frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}))
+
+	def test_expiry_releases_when_no_admission(self):
+		bed = create_beds("_Test Reserve Expire")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=-6))
+		frappe.db.set_value(
+			"Bed Reservation", reservation.name, "expires_on", add_to_date(now_datetime(), hours=-1)
+		)
+
+		expire_due_bed_reservations()
+		self.assertEqual(
+			RESERVATION_EXPIRED, frappe.db.get_value("Bed Reservation", reservation.name, "status")
+		)
+		self.assertEqual(
+			"Ready for allocation",
+			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"),
+		)
+
+	def test_manual_release_is_audited(self):
+		bed = create_beds("_Test Reserve Release")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+
+		release_bed_reservation(reservation.name, reason="Patient admitted elsewhere")
+		self.assertTrue(
+			frappe.db.exists(
+				"Bed Reservation Audit",
+				{"bed_reservation": reservation.name, "action": "Manual Release"},
+			)
+		)
+
+	def test_extend_reservation_updates_expiry(self):
+		bed = create_beds("_Test Reserve Extend")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+
+		new_admission = add_to_date(now_datetime(), hours=8)
+		extend_bed_reservation(reservation.name, new_admission, reason="Delayed transfer")
+		expires_on = frappe.db.get_value("Bed Reservation", reservation.name, "expires_on")
+		self.assertEqual(get_datetime(expires_on), add_to_date(new_admission, hours=4))
+
+
+def new_reservation_doc(service_unit, patient, expected_admission):
+	return frappe.get_doc(
+		{
+			"doctype": "Bed Reservation",
+			"service_unit": service_unit,
+			"patient": patient,
+			"expected_admission": expected_admission,
+		}
+	)
+
+
+def create_submitted_reservation(service_unit, patient, expected_admission):
+	doc = new_reservation_doc(service_unit, patient, expected_admission)
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+	return doc

@@ -1,0 +1,113 @@
+# Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
+
+from __future__ import annotations
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import get_datetime, now_datetime
+
+from healthcare.healthcare.bed_management.bed_reservation import (
+	RESERVATION_ACTIVE,
+	RESERVATION_CANCELLED,
+	apply_bed_reserved,
+	assert_bed_reservations_enabled,
+	compute_expires_on,
+	record_reservation_audit,
+	release_bed_from_reservation,
+	release_reservation_doc,
+	validate_no_overlap_or_override,
+)
+from healthcare.healthcare.bed_management.operational_readiness import (
+	is_bed_in_open_allocatable_pool,
+	is_inpatient_bed,
+)
+
+
+class BedReservation(Document):
+	def validate(self):
+		assert_bed_reservations_enabled()
+		if not is_inpatient_bed(self.service_unit):
+			frappe.throw(_("Select an inpatient bed to reserve."), title=_("Invalid Bed"))
+
+		self.expires_on = compute_expires_on(self.expected_admission)
+		if not self.reserved_from:
+			self.reserved_from = now_datetime()
+
+		reserved_from = get_datetime(self.reserved_from)
+		expires_on = get_datetime(self.expires_on)
+		if expires_on <= reserved_from:
+			frappe.throw(_("Expected admission must be before the reservation expiry time."))
+
+		if self.docstatus == 0 or self.is_new():
+			validate_no_overlap_or_override(
+				self.service_unit,
+				reserved_from,
+				expires_on,
+				exclude_name=self.name if not self.is_new() else None,
+				overlap_override=bool(self.overlap_override),
+				overlap_override_reason=self.overlap_override_reason,
+			)
+
+		if self.docstatus == 0 and not is_bed_in_open_allocatable_pool(self.service_unit):
+			frappe.throw(
+				_("Bed {0} is not available for reservation.").format(frappe.bold(self.service_unit)),
+				title=_("Bed Not Available"),
+			)
+
+	def on_submit(self):
+		self.status = RESERVATION_ACTIVE
+		apply_bed_reserved(self.service_unit, reservation_reason=self.notes)
+		record_reservation_audit(self.name, self.service_unit, "Activate", detail=self.notes)
+		self.db_set("status", RESERVATION_ACTIVE, update_modified=False)
+
+	def on_cancel(self):
+		self.db_set("status", RESERVATION_CANCELLED, update_modified=False)
+		record_reservation_audit(self.name, self.service_unit, "Cancel", reason=_("Reservation cancelled."))
+		release_bed_from_reservation(self.service_unit, reason=_("Reservation cancelled."))
+
+
+@frappe.whitelist()
+def extend_bed_reservation(name: str, new_expected_admission: str, reason: str | None = None) -> str:
+	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
+	assert_bed_reservations_enabled()
+	reservation = frappe.get_doc("Bed Reservation", name)
+	if reservation.status != RESERVATION_ACTIVE:
+		frappe.throw(_("Only active reservations can be extended."))
+
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("A reason is required to extend a reservation."), title=_("Reason Required"))
+
+	reservation.expected_admission = get_datetime(new_expected_admission)
+	reservation.expires_on = compute_expires_on(reservation.expected_admission)
+	validate_no_overlap_or_override(
+		reservation.service_unit,
+		get_datetime(reservation.reserved_from),
+		get_datetime(reservation.expires_on),
+		exclude_name=reservation.name,
+	)
+	reservation.save(ignore_permissions=True)
+	record_reservation_audit(reservation.name, reservation.service_unit, "Extend", reason=reason)
+	return reservation.expires_on
+
+
+@frappe.whitelist()
+def release_bed_reservation(name: str, reason: str | None = None) -> None:
+	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
+	assert_bed_reservations_enabled()
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("A reason is required to release a reservation."), title=_("Reason Required"))
+
+	reservation = frappe.get_doc("Bed Reservation", name)
+	if reservation.status != RESERVATION_ACTIVE:
+		frappe.throw(_("Only active reservations can be released."))
+
+	release_reservation_doc(
+		reservation,
+		status="Released",
+		reason=reason,
+		action="Manual Release",
+	)

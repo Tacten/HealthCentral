@@ -661,7 +661,7 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 	):
 		return
 
-	assert_service_unit_allocatable_for_admission(service_unit)
+	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
 
 	if not txred:
 		for inpat_occup in inpatient_record.inpatient_occupancies:
@@ -675,6 +675,10 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 		item_line.transferred_for_procedure = 1
 
 	inpatient_record.save(ignore_permissions=True)
+
+	from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
+
+	complete_reservations_for_admission(inpatient_record.patient, service_unit)
 
 	frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
 
