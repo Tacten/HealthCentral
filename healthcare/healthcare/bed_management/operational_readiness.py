@@ -49,6 +49,8 @@ def _build_allowed_transitions() -> set[tuple[str, str]]:
 		allowed.add((BLOCKED, target))
 		allowed.add((HELD_FOR_RETURN, target))
 
+	allowed.add((HELD_FOR_RETURN, CLEANING))
+
 	return allowed
 
 
