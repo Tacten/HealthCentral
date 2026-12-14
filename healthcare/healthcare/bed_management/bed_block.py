@@ -74,8 +74,13 @@ def assert_bed_available_for_reservation(service_unit: str) -> None:
 	"""Reservation workflow calls this before holding a bed (BM-E03 / #330)."""
 	from healthcare.healthcare.bed_management.bed_unit_policy import bed_is_deactivated
 
+	if bed_is_deactivated(service_unit):
+		frappe.throw(
+			_("Service Unit {0} is deactivated and cannot be reserved.").format(frappe.bold(service_unit)),
+			title=_("Bed Not Available"),
+		)
 	state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
-	if bed_is_deactivated(service_unit) or state == BLOCKED:
+	if state == BLOCKED:
 		frappe.throw(bed_not_available_user_message(service_unit, state), title=_("Bed Not Available"))
 
 
