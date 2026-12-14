@@ -77,11 +77,17 @@ def enforce_discharge_barriers(
 		_record_discharge_barrier_override(inpatient_record, barriers, reason)
 		return
 
-	lines = "".join(
-		f"<li><strong>{frappe.utils.escape_html(barrier.title)}</strong>: "
-		f"{frappe.utils.escape_html(barrier.message)}</li>"
-		for barrier in barriers
-	)
+	html_message_barriers = {"pending_service_requests", "mandatory_nursing_tasks"}
+	lines = ""
+	for barrier in barriers:
+		body = (
+			barrier.message
+			if barrier.code in html_message_barriers
+			else frappe.utils.escape_html(barrier.message)
+		)
+		lines += (
+			f"<li><strong>{frappe.utils.escape_html(barrier.title)}</strong>: {body}</li>"
+		)
 	frappe.throw(
 		_("Discharge cannot be completed until these barriers are resolved:{0}").format(
 			f"<ul>{lines}</ul>"
