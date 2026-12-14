@@ -106,7 +106,7 @@ def _apply_operational_transition(
 	doc.operational_readiness = new_state
 	doc.flags.via_operational_readiness_transition = True
 	doc.flags.transition_reason = reason
-	doc.save()
+	doc.save(ignore_permissions=True)
 	return doc.operational_readiness
 
 
