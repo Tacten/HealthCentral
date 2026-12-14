@@ -21,6 +21,7 @@ class InpatientBedBoard {
 		this.refresh_interval_ms = 60000;
 		this.refresh_timer = null;
 		this.ward = null;
+		this.board_request_id = 0;
 	}
 
 	show() {
@@ -100,9 +101,16 @@ class InpatientBedBoard {
 			return;
 		}
 		this.ward = ward;
+		const request_id = ++this.board_request_id;
 		frappe
 			.xcall("healthcare.healthcare.api.bed_board.get_bed_board", { ward })
 			.then(data => {
+				if (request_id !== this.board_request_id) {
+					return;
+				}
+				if (ward !== this.ward_control.get_value()) {
+					return;
+				}
 				this.render_summary(data.summary || {});
 				this.render_grid(data.beds || []);
 			});

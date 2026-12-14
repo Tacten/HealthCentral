@@ -56,7 +56,7 @@ def resolve_board_ward(service_unit: str) -> str | None:
 
 
 def list_wards_with_beds() -> list[dict]:
-	"""Ward group nodes that contain at least one inpatient bed."""
+	"""Innermost ward group nodes that contain at least one inpatient bed."""
 	return frappe.db.sql(
 		"""
 		select distinct grp.name, grp.healthcare_service_unit_name as label
@@ -64,6 +64,13 @@ def list_wards_with_beds() -> list[dict]:
 		inner join `tabHealthcare Service Unit` grp
 			on grp.lft <= bed.lft and grp.rgt >= bed.rgt and grp.is_group = 1
 		where bed.is_group = 0 and bed.inpatient_occupancy = 1
+			and not exists (
+				select 1
+				from `tabHealthcare Service Unit` inner_grp
+				where inner_grp.is_group = 1
+					and inner_grp.lft > grp.lft and inner_grp.rgt < grp.rgt
+					and inner_grp.lft <= bed.lft and inner_grp.rgt >= bed.rgt
+			)
 		order by grp.lft asc
 		""",
 		as_dict=True,
@@ -138,13 +145,13 @@ def _patient_display(occupancy: dict) -> dict:
 	patient = occupancy["patient"]
 	if not scope.allows(patient):
 		return {"occupied": True, "phi_visible": False}
-	if not frappe.has_permission("Patient", "read", patient, raise_exception=False):
+	if not frappe.has_permission("Patient", "read", patient, throw=False):
 		return {"occupied": True, "phi_visible": False}
 
 	name = frappe.db.get_value("Patient", patient, "patient_name")
 	elapsed_seconds = None
 	if occupancy.get("check_in"):
-		elapsed_seconds = time_diff_in_seconds(occupancy["check_in"], now_datetime())
+		elapsed_seconds = time_diff_in_seconds(now_datetime(), occupancy["check_in"])
 
 	return {
 		"occupied": True,
@@ -190,7 +197,8 @@ def get_bed_board(ward: str) -> dict:
 	if not ward:
 		frappe.throw(_("Choose a ward."))
 
-	WardScope().assert_may_view_ward(ward)
+	if not user_may_pick_any_ward():
+		WardScope().assert_may_view_ward(ward)
 
 	beds = _beds_in_ward(ward)
 	bed_names = [bed.name for bed in beds]
