@@ -146,18 +146,37 @@ class InpatientRecord(Document):
 
 	@frappe.whitelist()
 	def transfer(
-		self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None
+		self,
+		service_unit,
+		check_in,
+		leave_from=None,
+		txred=0,
+		suitability_override_reason=None,
+		transfer_reason=None,
 	):
-		if leave_from:
-			patient_leave_service_unit(self, check_in, leave_from)
-		if service_unit:
-			transfer_patient(
-				self,
-				service_unit,
-				check_in,
-				txred,
-				suitability_override_reason=suitability_override_reason,
-			)
+		if txred:
+			if leave_from:
+				patient_leave_service_unit(self, check_in, leave_from)
+			if service_unit:
+				transfer_patient(
+					self,
+					service_unit,
+					check_in,
+					txred,
+					suitability_override_reason=suitability_override_reason,
+				)
+			return
+
+		from healthcare.healthcare.bed_management.transfer_approval import process_patient_transfer
+
+		return process_patient_transfer(
+			self,
+			service_unit,
+			check_in,
+			leave_from,
+			transfer_reason=transfer_reason,
+			suitability_override_reason=suitability_override_reason,
+		)
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):

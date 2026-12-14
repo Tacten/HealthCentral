@@ -36,6 +36,10 @@
   "inpatient_settings_section",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
+  "transfer_approval_mode",
+  "transfer_approval_wards",
+  "require_transfer_arrival_confirmation",
+  "require_transfer_reason",
   "column_break_bed_mgmt",
   "allow_discharge_despite_unbilled_services",
   "allow_discharge_despite_pending_healthcare_services",
@@ -367,6 +371,35 @@
    "fieldname": "bed_restrict_allocatable_to_vacant",
    "fieldtype": "Check",
    "label": "Restrict Allocatable Beds to Vacant Only"
+  },
+  {
+   "default": "Off",
+   "description": "When enabled, inter-ward transfers need destination ward approval before occupancy changes.",
+   "fieldname": "transfer_approval_mode",
+   "fieldtype": "Select",
+   "label": "Transfer Approval Mode",
+   "options": "Off\nSelected Wards\nAll Inter-Ward"
+  },
+  {
+   "depends_on": "eval:doc.transfer_approval_mode == 'Selected Wards'",
+   "fieldname": "transfer_approval_wards",
+   "fieldtype": "Table",
+   "label": "Transfer Approval Wards",
+   "options": "Transfer Approval Ward"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, destination nursing staff must confirm physical arrival before the transfer completes.",
+   "fieldname": "require_transfer_arrival_confirmation",
+   "fieldtype": "Check",
+   "label": "Require Transfer Arrival Confirmation"
+  },
+  {
+   "default": "0",
+   "description": "When enabled, a reason is required for inpatient bed transfers.",
+   "fieldname": "require_transfer_reason",
+   "fieldtype": "Check",
+   "label": "Require Transfer Reason"
   },
   {
    "default": "0",

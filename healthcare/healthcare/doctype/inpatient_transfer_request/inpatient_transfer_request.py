@@ -1,0 +1,37 @@
+# Copyright (c) 2025, Tacten and contributors
+
+from __future__ import annotations
+
+import frappe
+from frappe import _
+from frappe.model.document import Document
+from frappe.utils import now_datetime
+
+from healthcare.healthcare.bed_management.transfer_approval import (
+	approve_transfer_request,
+	confirm_transfer_arrival,
+	reject_transfer_request,
+)
+
+
+class InpatientTransferRequest(Document):
+	def validate(self):
+		if self.is_new():
+			return
+		previous = self.get_doc_before_save()
+		if not previous:
+			return
+		if previous.status in ("Completed", "Rejected", "Cancelled") and self.status != previous.status:
+			frappe.throw(_("Completed or closed transfer requests cannot be reopened."), title=_("Not Permitted"))
+
+	@frappe.whitelist()
+	def approve(self):
+		approve_transfer_request(self.name)
+
+	@frappe.whitelist()
+	def reject(self, rejection_reason: str | None = None):
+		reject_transfer_request(self.name, rejection_reason)
+
+	@frappe.whitelist()
+	def confirm_arrival(self, check_in: str | None = None):
+		confirm_transfer_arrival(self.name, check_in)

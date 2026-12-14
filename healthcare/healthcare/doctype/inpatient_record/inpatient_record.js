@@ -415,11 +415,17 @@ let transfer_patient_dialog = function (frm) {
 				reqd: 1,
 				default: frappe.datetime.now_datetime(),
 			},
+			{
+				fieldtype: "Small Text",
+				label: "Transfer Reason",
+				fieldname: "transfer_reason",
+			},
 		],
 		primary_action_label: __("Transfer"),
 		primary_action: function () {
 			let service_unit = null;
 			let check_in = dialog.get_value("check_in");
+			let transfer_reason = dialog.get_value("transfer_reason");
 			let leave_from = null;
 			if (dialog.get_value("leave_from")) {
 				leave_from = dialog.get_value("leave_from");
@@ -444,6 +450,7 @@ let transfer_patient_dialog = function (frm) {
 					service_unit: service_unit,
 					check_in: check_in,
 					leave_from: leave_from,
+					transfer_reason: transfer_reason,
 				},
 				freeze_message: __("Process Transfer"),
 				dialog_to_hide: dialog,
@@ -897,6 +904,12 @@ function frappe_call_with_suitability_override({
 					return;
 				}
 				if (!data.exc) {
+					if (data.message && typeof data.message === "object" && data.message.message) {
+						frappe.msgprint({
+							message: data.message.message,
+							indicator: "green",
+						});
+					}
 					finish_success();
 				}
 			},
