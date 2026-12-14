@@ -51,9 +51,7 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
 		)
 		open_procedure = [
-			row
-			for row in ip_record.inpatient_occupancies
-			if not row.left and row.transferred_for_procedure
+			row for row in ip_record.inpatient_occupancies if not row.left and row.transferred_for_procedure
 		]
 		open_home = [
 			row
@@ -86,7 +84,9 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
 			(VACANT, READY),
 		)
-		self.assertFalse(any(not row.left and row.transferred_for_procedure for row in ip_record.inpatient_occupancies))
+		self.assertFalse(
+			any(not row.left and row.transferred_for_procedure for row in ip_record.inpatient_occupancies)
+		)
 
 	def test_discharge_with_cleaning_creates_task(self):
 		bed = create_beds("_Test Discharge Clean")[0]
@@ -146,7 +146,9 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 
 		schedule_discharge(frappe.as_json({"patient": patient}))
 
-		self.assertEqual(before, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+		self.assertEqual(
+			before, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
 		self.assertEqual(
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
 		)
