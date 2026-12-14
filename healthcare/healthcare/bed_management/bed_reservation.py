@@ -213,11 +213,30 @@ def release_bed_from_reservation(service_unit: str, *, reason: str | None = None
 	record_status_history(service_unit, from_state, target, reason=reason)
 
 
+def clear_reserved_operational_state_after_admission(service_unit: str, reason: str | None) -> None:
+	"""After admit, occupancy is authoritative; drop Reserved without implying the bed is free."""
+	from_state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness")
+	if from_state != RESERVED:
+		return
+
+	frappe.db.set_value(
+		"Healthcare Service Unit",
+		service_unit,
+		"operational_readiness",
+		VACANT,
+		update_modified=True,
+	)
+	record_status_history(service_unit, from_state, VACANT, reason=reason)
+
+
 def release_reservation_doc(reservation, *, status: str, reason: str | None, action: str) -> None:
 	reservation.status = status
 	reservation.save(ignore_permissions=True)
 	record_reservation_audit(reservation.name, reservation.service_unit, action, reason=reason)
-	release_bed_from_reservation(reservation.service_unit, reason=reason)
+	if action == "Complete on Admit" and has_active_physical_occupancy(reservation.service_unit):
+		clear_reserved_operational_state_after_admission(reservation.service_unit, reason=reason)
+	else:
+		release_bed_from_reservation(reservation.service_unit, reason=reason)
 
 
 def expire_due_bed_reservations() -> None:

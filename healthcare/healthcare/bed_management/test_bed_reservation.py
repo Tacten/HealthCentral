@@ -85,6 +85,9 @@ class TestBedReservation(HealthcareTestSuite):
 
 		self.assertFalse(patient_has_active_reservation_for_bed(patient, bed.name))
 		self.assertTrue(frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}))
+		self.assertEqual(
+			VACANT, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
 
 	def test_expiry_releases_when_no_admission(self):
 		bed = create_beds("_Test Reserve Expire")[0]
