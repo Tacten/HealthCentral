@@ -3,6 +3,7 @@
 import frappe
 from frappe.utils import now_datetime
 
+from healthcare.healthcare.bed_management.inpatient_occupancy_billing import close_invoiced_open_occupancy
 from healthcare.healthcare.bed_management.operational_readiness import (
 	BLOCKED,
 	CLEANING,
@@ -133,6 +134,29 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 			row["reference_name"] for row in services if row["reference_type"] == "Inpatient Occupancy"
 		}
 		self.assertIn(occupancy_name, references)
+
+	def test_invoicing_open_occupancy_splits_for_later_charges(self):
+		bed = create_beds("_Test Split Occ")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+
+		patient = frappe.get_doc("Patient", frappe.get_list("Patient", pluck="name")[0])
+		ip_record = create_inpatient(patient.name)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+
+		first_occ = frappe.db.get_value("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}, "name")
+		self.assertTrue(close_invoiced_open_occupancy(first_occ))
+
+		ip_record.reload()
+		closed_rows = [row for row in ip_record.inpatient_occupancies if row.left]
+		open_rows = [row for row in ip_record.inpatient_occupancies if not row.left]
+		self.assertEqual(1, len(closed_rows))
+		self.assertEqual(1, len(open_rows))
+		self.assertEqual(1, closed_rows[0].invoiced)
+		self.assertEqual(0, open_rows[0].invoiced)
+		self.assertEqual(bed.name, open_rows[0].service_unit)
 
 	def test_admit_rejects_blocked_bed(self):
 		bed = create_beds("_Test Admit Blocked")[0]
