@@ -8,6 +8,7 @@ from frappe.model.document import Document
 
 from healthcare.healthcare.bed_management.transfer_approval import (
 	approve_transfer_request,
+	cancel_transfer_request,
 	confirm_transfer_arrival,
 	reject_transfer_request,
 )
@@ -27,7 +28,9 @@ class InpatientTransferRequest(Document):
 			)
 		if previous.status != self.status:
 			frappe.throw(
-				_("Transfer request status can only change through Approve, Reject, or Confirm Arrival."),
+				_(
+					"Transfer request status can only change through Approve, Reject, Cancel, or Confirm Arrival."
+				),
 				title=_("Not Permitted"),
 			)
 		immutable = (
@@ -58,3 +61,7 @@ class InpatientTransferRequest(Document):
 	@frappe.whitelist()
 	def confirm_arrival(self, check_in: str | None = None):
 		confirm_transfer_arrival(self.name, check_in)
+
+	@frappe.whitelist()
+	def cancel(self, cancellation_reason: str | None = None):
+		cancel_transfer_request(self.name, cancellation_reason)

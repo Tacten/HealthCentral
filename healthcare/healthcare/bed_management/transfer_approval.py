@@ -17,6 +17,7 @@ STATUS_PENDING_APPROVAL = "Pending Approval"
 STATUS_PENDING_ARRIVAL = "Pending Arrival"
 STATUS_COMPLETED = "Completed"
 STATUS_REJECTED = "Rejected"
+STATUS_CANCELLED = "Cancelled"
 
 TRANSFER_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
 
@@ -256,6 +257,36 @@ def reject_transfer_request(name: str, rejection_reason: str | None = None) -> N
 	)
 
 
+def cancel_transfer_request(name: str, cancellation_reason: str | None = None) -> None:
+	reason = (cancellation_reason or "").strip()
+	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
+	request = frappe.get_doc("Inpatient Transfer Request", name)
+	if request.status == STATUS_PENDING_APPROVAL:
+		if not _user_may_cancel_pending_approval(request):
+			frappe.throw(_("You cannot cancel this transfer request."), frappe.PermissionError)
+		_lock_request_status(name, STATUS_PENDING_APPROVAL)
+	elif request.status == STATUS_PENDING_ARRIVAL:
+		_lock_request_status(name, STATUS_PENDING_ARRIVAL)
+	else:
+		frappe.throw(_("Only pending transfer requests can be cancelled."))
+
+	updates = {
+		"status": STATUS_CANCELLED,
+		"completed_on": now_datetime(),
+	}
+	if reason:
+		updates["rejection_reason"] = reason
+	frappe.db.set_value("Inpatient Transfer Request", name, updates)
+
+
+def _user_may_cancel_pending_approval(request) -> bool:
+	if request.requested_by == frappe.session.user:
+		return True
+	if set(frappe.get_roles()).intersection(TRANSFER_ADMIN_ROLES):
+		return True
+	return user_may_act_on_destination(request.to_service_unit, request.patient)
+
+
 def confirm_transfer_arrival(name: str, check_in: str | None = None) -> None:
 	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	request = frappe.get_doc("Inpatient Transfer Request", name)
@@ -299,6 +330,12 @@ def _complete_transfer_request(request) -> None:
 		request.to_service_unit,
 		request.suitability_override_reason,
 	)
+	if active_procedure_bed(inpatient_record) == request.from_service_unit:
+		_release_held_ward_beds(
+			inpatient_record,
+			check_in,
+			keep_service_unit=request.to_service_unit,
+		)
 	patient_leave_service_unit(inpatient_record, check_in, request.from_service_unit)
 	transfer_patient(
 		inpatient_record,
@@ -320,6 +357,20 @@ def _complete_transfer_request(request) -> None:
 			"completed_on": now_datetime(),
 		}
 	)
+
+
+def _release_held_ward_beds(inpatient_record, check_out, *, keep_service_unit: str | None = None) -> None:
+	from healthcare.healthcare.doctype.inpatient_record.inpatient_record import patient_leave_service_unit
+
+	for occupancy in inpatient_record.inpatient_occupancies:
+		if occupancy.left:
+			continue
+		if occupancy.transferred_for_procedure:
+			continue
+		if occupancy.service_unit == keep_service_unit:
+			continue
+		patient_leave_service_unit(inpatient_record, check_out, occupancy.service_unit)
+	inpatient_record.reload()
 
 
 def _validate_transfer_suitability(
