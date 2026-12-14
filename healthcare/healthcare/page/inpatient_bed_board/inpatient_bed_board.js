@@ -67,25 +67,30 @@ class InpatientBedBoard {
 	load_context() {
 		frappe
 			.xcall("healthcare.healthcare.api.bed_board.get_bed_board_context")
-			.then((context) => {
-				this.refresh_interval_ms = (context.refresh_interval_seconds || 60) * 1000;
-				const options = (context.wards || []).map((ward) => ({
+			.then(context => {
+				this.refresh_interval_ms =
+					(context.refresh_interval_seconds || 60) * 1000;
+				const options = (context.wards || []).map(ward => ({
 					label: ward.label || ward.name,
 					value: ward.name,
 				}));
-				this.ward_control.df.options = options.map((o) => o.value).join("\n");
+				this.ward_control.df.options = options.map(o => o.value).join("\n");
 				this.ward_control.refresh();
 				if (!context.may_pick_ward && options.length === 1) {
 					this.ward_control.set_read_only(true);
 				}
-				const initial = context.default_ward || (options[0] && options[0].value);
+				const initial =
+					context.default_ward || (options[0] && options[0].value);
 				if (initial) {
 					this.ward_control.set_value(initial);
 				}
 				if (this.refresh_timer) {
 					clearInterval(this.refresh_timer);
 				}
-				this.refresh_timer = setInterval(() => this.load_board(), this.refresh_interval_ms);
+				this.refresh_timer = setInterval(
+					() => this.load_board(),
+					this.refresh_interval_ms,
+				);
 			});
 	}
 
@@ -97,7 +102,7 @@ class InpatientBedBoard {
 		this.ward = ward;
 		frappe
 			.xcall("healthcare.healthcare.api.bed_board.get_bed_board", { ward })
-			.then((data) => {
+			.then(data => {
 				this.render_summary(data.summary || {});
 				this.render_grid(data.beds || []);
 			});
@@ -108,13 +113,16 @@ class InpatientBedBoard {
 		container.empty();
 		const pills = [
 			{ label: __("Total beds"), value: summary.total || 0 },
-			{ label: __("Physically occupied"), value: summary.physically_occupied || 0 },
+			{
+				label: __("Physically occupied"),
+				value: summary.physically_occupied || 0,
+			},
 		];
 		const by_state = summary.by_operational_readiness || {};
-		Object.keys(by_state).forEach((state) => {
+		Object.keys(by_state).forEach(state => {
 			pills.push({ label: state, value: by_state[state] });
 		});
-		pills.forEach((pill) => {
+		pills.forEach(pill => {
 			container.append(
 				`<span class="summary-pill"><strong>${frappe.utils.escape_html(
 					String(pill.value),
@@ -126,7 +134,7 @@ class InpatientBedBoard {
 	render_grid(beds) {
 		const grid = this.main_section.find('[data-field="grid"]');
 		grid.empty();
-		beds.forEach((bed) => {
+		beds.forEach(bed => {
 			const occ = bed.occupancy;
 			let occupancy_html = `<div class="occupancy text-muted">${__("Vacant")}</div>`;
 			if (occ && occ.phi_visible && occ.inpatient_record) {
