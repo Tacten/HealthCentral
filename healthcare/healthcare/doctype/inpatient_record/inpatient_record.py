@@ -480,6 +480,8 @@ def check_out_inpatient(inpatient_record, *, apply_post_discharge_readiness: boo
 			inpatient_occupancy.check_out = inpatient_occupancy.check_out or now_datetime()
 			checked_out_units.append(inpatient_occupancy.service_unit)
 
+	inpatient_record.save(ignore_permissions=True)
+
 	for service_unit in checked_out_units:
 		if service_unit_occupied_by_other_patients(service_unit, inpatient_record.name):
 			continue
@@ -663,33 +665,38 @@ def admit_patient(
 
 
 def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
-	if any(
-		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
-		for inpat_occup in inpatient_record.inpatient_occupancies
-	):
-		return
-
 	from healthcare.healthcare.bed_management.procedure_hold import (
 		apply_held_for_return_on_home_beds,
 		complete_procedure_reassignment,
 		complete_procedure_return_to_home,
+		held_home_beds_for_record,
 		open_home_bed_service_units,
 		open_procedure_service_units,
+		release_held_home_beds_after_vacate,
 		vacate_procedure_units_if_clear,
 	)
 
+	home_beds = open_home_bed_service_units(inpatient_record)
+	procedure_context = bool(open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record))
+	held_homes_to_release: list[str] = []
 	units_to_vacate_after_save: list[str] = []
-	if open_procedure_service_units(inpatient_record) and not txred:
-		home_beds = open_home_bed_service_units(inpatient_record)
+
+	if procedure_context and not txred:
 		if service_unit in home_beds:
 			closed_units = complete_procedure_return_to_home(inpatient_record, service_unit, check_in)
 			inpatient_record.save(ignore_permissions=True)
 			vacate_procedure_units_if_clear(closed_units, inpatient_record.name)
 			return
 
-		units_to_vacate_after_save = complete_procedure_reassignment(
-			inpatient_record, check_in, destination_service_unit=service_unit
+		closed_procedure_units, held_homes_to_release = complete_procedure_reassignment(
+			inpatient_record, check_in
 		)
+		units_to_vacate_after_save = closed_procedure_units + held_homes_to_release
+	elif any(
+		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
+		for inpat_occup in inpatient_record.inpatient_occupancies
+	):
+		return
 
 	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
 
@@ -711,6 +718,12 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 
 	if units_to_vacate_after_save:
 		vacate_procedure_units_if_clear(units_to_vacate_after_save, inpatient_record.name)
+	if held_homes_to_release:
+		release_held_home_beds_after_vacate(
+			held_homes_to_release,
+			reason=_("Home bed hold released after reassignment from procedure."),
+			inpatient_record=inpatient_record.name,
+		)
 
 	from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
 

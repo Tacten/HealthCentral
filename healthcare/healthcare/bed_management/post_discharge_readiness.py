@@ -10,7 +10,6 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	CLEANING,
 	READY,
 	VACANT,
-	record_status_history,
 	validate_transition,
 )
 
@@ -48,12 +47,6 @@ def set_operational_readiness_after_discharge(
 	doc.flags.via_operational_readiness_transition = True
 	doc.flags.transition_reason = _("Patient discharge completed.")
 	doc.save(ignore_permissions=True)
-	record_status_history(
-		service_unit,
-		from_state,
-		to_state,
-		reason=_("Post-discharge turnaround."),
-	)
 
 	if to_state == CLEANING:
 		create_bed_housekeeping_task(service_unit, inpatient_record=inpatient_record)
@@ -94,12 +87,6 @@ def mark_bed_ready_after_cleaning(service_unit: str) -> None:
 	doc.flags.via_operational_readiness_transition = True
 	doc.flags.transition_reason = _("Post-discharge cleaning completed.")
 	doc.save(ignore_permissions=True)
-	record_status_history(
-		service_unit,
-		from_state,
-		to_state,
-		reason=_("Housekeeping marked cleaning complete."),
-	)
 
 
 def complete_open_cleaning_task(service_unit: str) -> None:
