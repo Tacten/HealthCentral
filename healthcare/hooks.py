@@ -105,16 +105,20 @@ after_migrate = "healthcare.after_migrate.execute_migrate"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
-# has_permission = {
-# 	"*": "healthcare.permissions.check_permission",
-# }
+permission_query_conditions = {
+	"Bed Housekeeping Task": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_task_query"
+	),
+	"Healthcare Service Unit": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_service_unit_query"
+	),
+}
+
+has_permission = {
+	"Bed Housekeeping Task": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_task_permission"
+	),
+}
 
 # DocType Class
 # ---------------

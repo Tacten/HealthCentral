@@ -39,6 +39,7 @@
   "bed_reservation_enabled",
   "bed_reservation_grace_hours",
   "bed_post_discharge_cleaning_required",
+  "bed_housekeeping_due_hours",
   "transfer_approval_mode",
   "transfer_approval_wards",
   "require_transfer_arrival_confirmation",
@@ -404,6 +405,14 @@
    "fieldname": "bed_post_discharge_cleaning_required",
    "fieldtype": "Check",
    "label": "Require Post-Discharge Cleaning"
+  },
+  {
+   "default": "4",
+   "depends_on": "eval:doc.bed_post_discharge_cleaning_required",
+   "description": "Hours after task creation before a cleaning task is marked overdue.",
+   "fieldname": "bed_housekeeping_due_hours",
+   "fieldtype": "Float",
+   "label": "Housekeeping Due Period (Hours)"
   },
   {
    "default": "Off",

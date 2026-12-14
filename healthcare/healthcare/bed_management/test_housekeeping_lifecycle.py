@@ -1,0 +1,114 @@
+# Copyright (c) 2025, Tacten and contributors
+
+import frappe
+from frappe.utils import add_to_date, now_datetime
+
+from healthcare.healthcare.bed_management.housekeeping_task import (
+	HOUSEKEEPING_ROLE,
+	assign_housekeeping_task,
+	complete_housekeeping_cleaning,
+	start_housekeeping_cleaning,
+	verify_housekeeping_task,
+)
+from healthcare.healthcare.bed_management.operational_readiness import CLEANING, READY
+from healthcare.healthcare.bed_management.operational_readiness import is_bed_in_open_allocatable_pool
+from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, discharge_patient
+from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
+from healthcare.tests.utils import HealthcareTestSuite
+
+HOUSEKEEPER = "housekeeper@marleyhealth.io"
+
+
+class TestHousekeepingLifecycle(HealthcareTestSuite):
+	def setUp(self):
+		super().setUp()
+		self._ensure_housekeeper()
+		frappe.db.set_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required", 1)
+		frappe.db.set_single_value("Healthcare Settings", "bed_housekeeping_due_hours", 2)
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def _ensure_housekeeper(self):
+		if not frappe.db.exists("Role", HOUSEKEEPING_ROLE):
+			frappe.get_doc(
+				{"doctype": "Role", "role_name": HOUSEKEEPING_ROLE, "desk_access": 1}
+			).insert(ignore_permissions=True)
+		if not frappe.db.exists("User", HOUSEKEEPER):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": HOUSEKEEPER,
+					"first_name": "House",
+					"send_welcome_email": 0,
+					"roles": [{"role": HOUSEKEEPING_ROLE}],
+				}
+			).insert(ignore_permissions=True)
+
+	def _discharge_to_cleaning(self, bed_name: str):
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_name, now_datetime())
+		discharge_patient(ip_record)
+		return frappe.db.get_value(
+			"Bed Housekeeping Task",
+			{"service_unit": bed_name, "status": "Open"},
+			"name",
+		)
+
+	def test_cleaning_lifecycle_requires_verification_before_bed_ready(self):
+		bed = create_beds("_Test HK Lifecycle")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		self.assertEqual(CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+		frappe.set_user(HOUSEKEEPER)
+		assign_housekeeping_task(task_name)
+		start_housekeeping_cleaning(task_name)
+		complete_housekeeping_cleaning(task_name)
+
+		frappe.set_user("Administrator")
+		self.assertEqual(
+			"Pending Verification",
+			frappe.db.get_value("Bed Housekeeping Task", task_name, "status"),
+		)
+		self.assertEqual(CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+
+		verify_housekeeping_task(task_name)
+		self.assertEqual(
+			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertTrue(is_bed_in_open_allocatable_pool(bed.name))
+
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		self.assertTrue(task.cleaning_started_on)
+		self.assertTrue(task.cleaning_ended_on)
+		self.assertTrue(task.verified_on)
+
+	def test_overdue_flag_when_past_due_by(self):
+		bed = create_beds("_Test HK Overdue")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		past = add_to_date(now_datetime(), hours=-3)
+		frappe.db.set_value("Bed Housekeeping Task", task_name, "due_by", past, update_modified=False)
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.save()
+		self.assertEqual(1, task.is_overdue)
+
+	def test_housekeeper_cannot_read_unrelated_inpatient_record(self):
+		bed = create_beds("_Test HK Chart")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		self._discharge_to_cleaning(bed.name)
+		ip_name = frappe.db.get_value("Bed Housekeeping Task", {"service_unit": bed.name}, "inpatient_record")
+
+		frappe.set_user(HOUSEKEEPER)
+		self.assertFalse(frappe.has_permission("Inpatient Record", "read", ip_name))
+		self.assertFalse(frappe.has_permission("Patient", "read", frappe.db.get_value("Inpatient Record", ip_name, "patient")))
