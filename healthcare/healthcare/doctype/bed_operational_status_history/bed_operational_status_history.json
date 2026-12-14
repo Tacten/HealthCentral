@@ -90,7 +90,7 @@
    "permlevel": 1,
    "read": 1,
    "role": "Healthcare Administrator"
-  },
+  }
  ],
  "sort_field": "modified",
  "sort_order": "DESC",
