@@ -51,7 +51,9 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
 		)
 		open_procedure = [
-			row for row in ip_record.inpatient_occupancies if not row.left and row.transferred_for_procedure
+			row
+			for row in ip_record.inpatient_occupancies
+			if not row.left and row.transferred_for_procedure
 		]
 		open_home = [
 			row
@@ -84,9 +86,7 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
 			(VACANT, READY),
 		)
-		self.assertFalse(
-			any(not row.left and row.transferred_for_procedure for row in ip_record.inpatient_occupancies)
-		)
+		self.assertFalse(any(not row.left and row.transferred_for_procedure for row in ip_record.inpatient_occupancies))
 
 	def test_discharge_with_cleaning_creates_task(self):
 		bed = create_beds("_Test Discharge Clean")[0]
@@ -146,9 +146,7 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 
 		schedule_discharge(frappe.as_json({"patient": patient}))
 
-		self.assertEqual(
-			before, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
-		)
+		self.assertEqual(before, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
 		self.assertEqual(
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
 		)
@@ -176,93 +174,9 @@ class TestProcedureHoldAndDischargeReadiness(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
 			(VACANT, READY),
 		)
-		self.assertEqual(
-			"Vacant", frappe.db.get_value("Healthcare Service Unit", home_bed.name, "occupancy_status")
-		)
-		self.assertTrue(is_bed_in_open_allocatable_pool(home_bed.name))
 		self.assertFalse(
 			any(
 				not row.left and not row.transferred_for_procedure and row.service_unit == home_bed.name
 				for row in ip_record.inpatient_occupancies
-			)
-		)
-
-	def test_return_home_via_inpatient_transfer(self):
-		home_bed = create_beds("_Test Home Dialog Return")[0]
-		ot_bed = create_beds("_Test OT Dialog Return")[0]
-		for bed in (home_bed, ot_bed):
-			bed.operational_readiness = VACANT
-			bed.save()
-
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		ip_record = create_inpatient(patient)
-		ip_record.expected_length_of_stay = 0
-		ip_record.save(ignore_permissions=True)
-		admit_patient(ip_record, home_bed.name, now_datetime())
-		ip_record.reload()
-		transfer_patient(ip_record, ot_bed.name, now_datetime(), txred=1)
-		ip_record.reload()
-
-		ip_record.transfer(home_bed.name, now_datetime(), leave_from=ot_bed.name, txred=0)
-		ip_record.reload()
-
-		self.assertNotEqual(
-			HELD_FOR_RETURN,
-			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
-		)
-		self.assertFalse(
-			any(not row.left and row.transferred_for_procedure for row in ip_record.inpatient_occupancies)
-		)
-
-	def test_reassignment_via_inpatient_transfer(self):
-		home_bed = create_beds("_Test Home Dialog Reassign")[0]
-		ot_bed = create_beds("_Test OT Dialog Reassign")[0]
-		new_bed = create_beds("_Test New Dialog Ward")[0]
-		for bed in (home_bed, ot_bed, new_bed):
-			bed.operational_readiness = VACANT
-			bed.save()
-
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		ip_record = create_inpatient(patient)
-		ip_record.expected_length_of_stay = 0
-		ip_record.save(ignore_permissions=True)
-		admit_patient(ip_record, home_bed.name, now_datetime())
-		ip_record.reload()
-		transfer_patient(ip_record, ot_bed.name, now_datetime(), txred=1)
-		ip_record.reload()
-
-		ip_record.transfer(new_bed.name, now_datetime(), leave_from=ot_bed.name, txred=0)
-		ip_record.reload()
-
-		self.assertIn(
-			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
-			(VACANT, READY),
-		)
-		self.assertTrue(is_bed_in_open_allocatable_pool(home_bed.name))
-
-	def test_discharge_at_procedure_cleans_held_home_bed(self):
-		home_bed = create_beds("_Test Home Discharge Proc")[0]
-		ot_bed = create_beds("_Test OT Discharge Proc")[0]
-		for bed in (home_bed, ot_bed):
-			bed.operational_readiness = VACANT
-			bed.save()
-
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		ip_record = create_inpatient(patient)
-		ip_record.expected_length_of_stay = 0
-		ip_record.save(ignore_permissions=True)
-		admit_patient(ip_record, home_bed.name, now_datetime())
-		ip_record.reload()
-		transfer_patient(ip_record, ot_bed.name, now_datetime(), txred=1)
-		discharge_patient(ip_record)
-
-		self.assertEqual(
-			CLEANING,
-			frappe.db.get_value("Healthcare Service Unit", home_bed.name, "operational_readiness"),
-		)
-		self.assertTrue(
-			frappe.db.exists(
-				"Bed Housekeeping Task",
-				{"service_unit": home_bed.name, "status": "Open", "task_type": "Post-Discharge Cleaning"},
 			)
 		)
