@@ -60,9 +60,7 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 		self.assertEqual(
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed.name, "occupancy_status")
 		)
-		self.assertTrue(
-			frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0})
-		)
+		self.assertTrue(frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}))
 
 	def test_second_admit_to_same_bed_fails_without_partial_occupancy(self):
 		beds = create_beds("_Test Admit Race", count=1)

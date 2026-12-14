@@ -156,9 +156,9 @@ def _throw_bed_not_allocatable(service_unit: str, operational_state: str) -> Non
 
 	if operational_state in {CLEANING, MAINTENANCE, BLOCKED} or operational_state in PROTECTED_STATES:
 		frappe.throw(
-			_(
-				"Service Unit {0} is not available for allocation (operational readiness: {1})."
-			).format(frappe.bold(service_unit), frappe.bold(operational_state)),
+			_("Service Unit {0} is not available for allocation (operational readiness: {1}).").format(
+				frappe.bold(service_unit), frappe.bold(operational_state)
+			),
 			title=_("Bed Not Available"),
 		)
 
