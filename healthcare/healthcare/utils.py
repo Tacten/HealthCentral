@@ -169,13 +169,13 @@ def get_appointments_to_invoice(patient, company):
 			if appointment.practitioner:
 				details = get_appointment_billing_item_and_rate(appointment)
 				service_item = details.get("service_item")
-				service_name = frappe.db.get_value("Item", service_item, "item_name") if service_item else None
+				service_name = (
+					frappe.db.get_value("Item", service_item, "item_name") if service_item else None
+				)
 				practitioner_charge = details.get("practitioner_charge")
 				income_account = get_income_account(appointment.practitioner, appointment.company)
 
-			coverage_details = get_valid_insurance_coverage_details(
-				appointment.insurance_coverage, company
-			)
+			coverage_details = get_valid_insurance_coverage_details(appointment.insurance_coverage, company)
 			if coverage_details:
 				appointments_to_invoice.append(
 					get_insurance_invoice_line(
@@ -284,9 +284,7 @@ def get_encounters_to_invoice(patient, company):
 					practitioner_charge = details.get("practitioner_charge")
 					income_account = get_income_account(encounter.practitioner, encounter.company)
 
-				coverage_details = get_valid_insurance_coverage_details(
-					encounter.insurance_coverage, company
-				)
+				coverage_details = get_valid_insurance_coverage_details(encounter.insurance_coverage, company)
 				if coverage_details:
 					encounters_to_invoice.append(
 						get_insurance_invoice_line(
@@ -409,9 +407,7 @@ def get_clinical_procedures_to_invoice(patient, company):
 				"Clinical Procedure Template", procedure.procedure_template, ["item", "is_billable"]
 			)
 			if procedure.procedure_template and is_billable:
-				coverage_details = get_valid_insurance_coverage_details(
-					procedure.insurance_coverage, company
-				)
+				coverage_details = get_valid_insurance_coverage_details(procedure.insurance_coverage, company)
 				if coverage_details:
 					clinical_procedures_to_invoice.append(
 						get_insurance_invoice_line(
@@ -475,7 +471,6 @@ def get_inpatient_services_to_invoice(patient, company):
 				ip.patient=%s
 				and ip.company=%s
 				and io.parent=ip.name
-				and io.left=1
 				and io.invoiced=0
 			Order By
 				ip.scheduled_date DESC
@@ -506,9 +501,8 @@ def get_inpatient_services_to_invoice(patient, company):
 				)
 				continue
 
-			hours_occupied = flt(
-				time_diff_in_hours(inpatient_occupancy.check_out, inpatient_occupancy.check_in), 2
-			)
+			check_out = inpatient_occupancy.check_out or frappe.utils.now_datetime()
+			hours_occupied = flt(time_diff_in_hours(check_out, inpatient_occupancy.check_in), 2)
 			qty = 0.5
 			if hours_occupied > 0:
 				actual_qty = hours_occupied / (service_unit_type.no_of_hours or 1)
@@ -657,9 +651,7 @@ def get_therapy_sessions_to_invoice(patient, company):
 			if therapy.therapy_type and frappe.db.get_value(
 				"Therapy Type", therapy.therapy_type, "is_billable"
 			):
-				coverage_details = get_valid_insurance_coverage_details(
-					therapy.insurance_coverage, company
-				)
+				coverage_details = get_valid_insurance_coverage_details(therapy.insurance_coverage, company)
 				if coverage_details:
 					therapy_sessions_to_invoice.append(
 						get_insurance_invoice_line(
@@ -797,11 +789,7 @@ def get_appointment_billing_item_and_rate(doc):
 	if not practitioner_charge and frappe.db.exists("Healthcare Practitioner", doc.get("practitioner")):
 		throw_config_practitioner_charge(is_inpatient, doc.practitioner)
 
-	if (
-		not practitioner_charge
-		and not doc.get("practitioner")
-		and doc.doctype != "Inpatient Record"
-	):
+	if not practitioner_charge and not doc.get("practitioner") and doc.doctype != "Inpatient Record":
 		throw_config_appointment_type_charge(is_inpatient, doc.appointment_type)
 
 	return {"service_item": service_item, "practitioner_charge": practitioner_charge}
@@ -918,7 +906,9 @@ def manage_invoice_submit_cancel(doc, method):
 					manage_fee_validity(frappe.get_doc("Patient Appointment", item.reference_dn))
 				elif item.reference_dt == "Patient Encounter":
 					set_sales_invoice_reference(
-						item.reference_dt, item.reference_dn, doc.name if effective_method == "on_submit" else None
+						item.reference_dt,
+						item.reference_dn,
+						doc.name if effective_method == "on_submit" else None,
 					)
 
 				# set patient as active if registration invoice
