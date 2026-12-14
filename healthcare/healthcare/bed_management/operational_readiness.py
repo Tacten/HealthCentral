@@ -96,7 +96,7 @@ def validate_transition_reason(from_state: str, to_state: str, reason: str | Non
 def validate_state_for_physical_occupancy(service_unit: str, state: str) -> None:
 	if state not in VACANT_READY:
 		return
-	if has_active_physical_occupancy(service_unit):
+	if bed_has_active_assignment(service_unit):
 		frappe.throw(
 			_(
 				"Cannot set operational readiness to {0} while a patient is physically present in this bed."

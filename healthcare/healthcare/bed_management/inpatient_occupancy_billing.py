@@ -34,16 +34,19 @@ def close_invoiced_open_occupancy(occupancy_name: str, *, invoice_item=None) -> 
 		return False
 
 	check_out = billing_cutoff_from_invoice_item(invoice_item)
-	create_continuation = ip.status not in ("Discharge Scheduled",)
+	final_billing = ip.status == "Discharge Scheduled"
 
 	closed = False
 	for occ in ip.inpatient_occupancies:
 		if occ.name != occupancy_name:
 			continue
-		occ.left = 1
-		occ.check_out = check_out
 		occ.invoiced = 1
-		if create_continuation:
+		if final_billing:
+			# Physical checkout and Vacant status stay with discharge_patient().
+			pass
+		else:
+			occ.left = 1
+			occ.check_out = check_out
 			ip.append(
 				"inpatient_occupancies",
 				{
