@@ -120,8 +120,24 @@ class InpatientRecord(Document):
 			frappe.throw(msg)
 
 	@frappe.whitelist()
-	def admit(self, service_unit, check_in, expected_discharge=None, currency=None, price_list=None):
-		admit_patient(self, service_unit, check_in, expected_discharge, currency, price_list)
+	def admit(
+		self,
+		service_unit,
+		check_in,
+		expected_discharge=None,
+		currency=None,
+		price_list=None,
+		suitability_override_reason=None,
+	):
+		admit_patient(
+			self,
+			service_unit,
+			check_in,
+			expected_discharge,
+			currency,
+			price_list,
+			suitability_override_reason=suitability_override_reason,
+		)
 		create_orders_from_treatment_counselling(self)
 
 	@frappe.whitelist()
@@ -129,11 +145,19 @@ class InpatientRecord(Document):
 		discharge_patient(self)
 
 	@frappe.whitelist()
-	def transfer(self, service_unit, check_in, leave_from=None, txred=0):
+	def transfer(
+		self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None
+	):
 		if leave_from:
 			patient_leave_service_unit(self, check_in, leave_from)
 		if service_unit:
-			transfer_patient(self, service_unit, check_in, txred)
+			transfer_patient(
+				self,
+				service_unit,
+				check_in,
+				txred,
+				suitability_override_reason=suitability_override_reason,
+			)
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
@@ -634,7 +658,13 @@ def get_unbilled_inpatient_docs(doc, inpatient_record):
 
 
 def admit_patient(
-	inpatient_record, service_unit, check_in, expected_discharge=None, currency=None, price_list=None
+	inpatient_record,
+	service_unit,
+	check_in,
+	expected_discharge=None,
+	currency=None,
+	price_list=None,
+	suitability_override_reason=None,
 ):
 	validate_nursing_tasks(inpatient_record)
 
@@ -645,7 +675,13 @@ def admit_patient(
 	inpatient_record.price_list = price_list
 
 	inpatient_record.set("inpatient_occupancies", [])
-	transfer_patient(inpatient_record, service_unit, check_in)
+	transfer_patient(
+		inpatient_record,
+		service_unit,
+		check_in,
+		suitability_override_reason=suitability_override_reason,
+		allocation_action="Admit",
+	)
 
 	frappe.db.set_value(
 		"Patient",
@@ -654,7 +690,14 @@ def admit_patient(
 	)
 
 
-def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
+def transfer_patient(
+	inpatient_record,
+	service_unit,
+	check_in,
+	txred=0,
+	suitability_override_reason=None,
+	allocation_action="Transfer",
+):
 	if any(
 		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
 		for inpat_occup in inpatient_record.inpatient_occupancies
@@ -662,6 +705,20 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 		return
 
 	assert_service_unit_allocatable_for_admission(service_unit)
+
+	from healthcare.healthcare.bed_management.bed_suitability import (
+		enforce_bed_suitability,
+		evaluate_bed_suitability,
+		record_bed_allocation_audit,
+	)
+
+	findings = evaluate_bed_suitability(inpatient_record, service_unit)
+	enforce_bed_suitability(
+		inpatient_record,
+		service_unit,
+		action=allocation_action,
+		suitability_override_reason=suitability_override_reason,
+	)
 
 	if not txred:
 		for inpat_occup in inpatient_record.inpatient_occupancies:
@@ -677,6 +734,14 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 	inpatient_record.save(ignore_permissions=True)
 
 	frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
+
+	record_bed_allocation_audit(
+		inpatient_record,
+		service_unit,
+		action=allocation_action,
+		findings=findings,
+		suitability_override_reason=suitability_override_reason,
+	)
 
 
 def patient_leave_service_unit(inpatient_record, check_out, leave_from):
