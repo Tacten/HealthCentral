@@ -78,22 +78,35 @@ def bed_has_blocking_cleaning_or_maintenance(
 	return bed_has_open_housekeeping_task(service_unit)
 
 
-def deactivation_blockers(service_unit: str) -> list[str]:
+def deactivation_blockers(service_unit: str, *, operational_readiness: str | None = None) -> list[str]:
 	blockers: list[str] = []
 	if bed_has_active_assignment(service_unit):
 		blockers.append(_("An inpatient is physically present or assigned to this bed."))
 	if bed_has_live_reservation(service_unit):
 		blockers.append(_("A live bed reservation is active for this bed."))
-	if bed_has_blocking_cleaning_or_maintenance(service_unit):
+	if bed_has_blocking_cleaning_or_maintenance(
+		service_unit, operational_readiness=operational_readiness
+	):
 		blockers.append(_("Cleaning or maintenance is in progress for this bed."))
 	return blockers
 
 
-def validate_bed_unit_deactivation(service_unit: str, *, activating: bool = False) -> None:
+def assert_bed_not_deactivated_for_assignment(service_unit: str) -> None:
+	if not bed_is_deactivated(service_unit):
+		return
+	frappe.throw(
+		_("Service Unit {0} is deactivated and cannot be assigned.").format(frappe.bold(service_unit)),
+		title=_("Bed Deactivated"),
+	)
+
+
+def validate_bed_unit_deactivation(
+	service_unit: str, *, activating: bool = False, operational_readiness: str | None = None
+) -> None:
 	if activating:
 		return
 
-	blockers = deactivation_blockers(service_unit)
+	blockers = deactivation_blockers(service_unit, operational_readiness=operational_readiness)
 	if not blockers:
 		return
 
@@ -162,7 +175,9 @@ def validate_bed_deactivation_change(
 
 	assert_may_manage_bed_unit_metadata(service_unit)
 	if now_deactivated:
-		validate_bed_unit_deactivation(service_unit)
+		validate_bed_unit_deactivation(
+			service_unit, operational_readiness=getattr(doc, "operational_readiness", None) or None
+		)
 
 
 def cint_inpatient(doc) -> bool:

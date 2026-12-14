@@ -4,6 +4,7 @@ import frappe
 
 from healthcare.healthcare.api.bed_board import get_bed_board
 from healthcare.healthcare.bed_management.operational_readiness import (
+	CLEANING,
 	VACANT,
 	is_bed_in_open_allocatable_pool,
 )
@@ -60,6 +61,37 @@ class TestBedUnitPolicy(HealthcareTestSuite):
 		names = {row["service_unit"] for row in data["beds"]}
 		self.assertIn(beds[0].name, names)
 		self.assertNotIn(deactivated.name, names)
+
+	def test_emergency_assign_rejects_deactivated_bed(self):
+		from healthcare.healthcare.doctype.emergency_record.test_emergency_record import (
+			create_emergency_record,
+		)
+
+		bed = create_beds("_Test Bed Emergency Deact")[0]
+		bed.bed_unit_deactivated = 1
+		bed.save()
+		record = create_emergency_record("_Test Patient")
+		with self.assertRaises(frappe.ValidationError):
+			record.assign_bed(bed.name)
+
+	def test_deactivate_with_cleaning_on_same_save_is_blocked(self):
+		bed = create_beds("_Test Bed Deact Cleaning")[0]
+		bed.bed_unit_deactivated = 1
+		bed.operational_readiness = CLEANING
+		with self.assertRaises(frappe.ValidationError):
+			bed.save()
+
+	def test_bed_attribute_history_cannot_be_modified(self):
+		bed = create_beds("_Test Bed Hist Lock")[0]
+		bed.bed_category = "ICU"
+		bed.save()
+		history_name = frappe.db.get_value(
+			"Bed Attribute History", {"service_unit": bed.name}, "name"
+		)
+		row = frappe.get_doc("Bed Attribute History", history_name)
+		row.new_value = "Tampered"
+		with self.assertRaises(frappe.ValidationError):
+			row.save()
 
 	def test_reactivate_vacant_bed(self):
 		bed = create_beds("_Test Bed Reactivate")[0]
