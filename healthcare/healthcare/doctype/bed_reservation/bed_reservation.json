@@ -48,6 +48,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "expected_admission",
    "fieldtype": "Datetime",
    "in_list_view": 1,
@@ -61,6 +62,7 @@
    "read_only": 1
   },
   {
+   "allow_on_submit": 1,
    "fieldname": "expires_on",
    "fieldtype": "Datetime",
    "in_list_view": 1,
@@ -68,7 +70,7 @@
    "read_only": 1
   },
   {
-   "default": "Active",
+   "allow_on_submit": 1,
    "fieldname": "status",
    "fieldtype": "Select",
    "in_list_view": 1,

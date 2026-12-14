@@ -505,6 +505,7 @@ def get_inpatient_services_to_invoice(patient, company):
 				continue
 
 			check_out = inpatient_occupancy.check_out or frappe.utils.now_datetime()
+			billing_cutoff = check_out
 			hours_occupied = flt(time_diff_in_hours(check_out, inpatient_occupancy.check_in), 2)
 			qty = 0.5
 			if hours_occupied > 0:
@@ -524,6 +525,7 @@ def get_inpatient_services_to_invoice(patient, company):
 					"service": service_unit_type.item,
 					"qty": qty,
 					"date": inpatient_occupancy.scheduled_date,
+					"billing_cutoff": billing_cutoff,
 				}
 			)
 

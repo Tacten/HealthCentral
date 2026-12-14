@@ -1,5 +1,5 @@
 import frappe
-from frappe.utils import flt
+from frappe.utils import flt, get_datetime
 
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
@@ -54,6 +54,16 @@ class HealthcareSalesInvoice(SalesInvoice):
 
 			if checked_item.get("dn"):
 				item_line.reference_dn = checked_item.get("dn")
+
+			if checked_item.get("dt") == "Inpatient Occupancy" and checked_item.get("dn"):
+				cutoff = checked_item.get("billing_cutoff") or frappe.utils.now_datetime()
+				frappe.db.set_value(
+					"Inpatient Occupancy",
+					checked_item.get("dn"),
+					"scheduled_billing_time",
+					get_datetime(cutoff),
+					update_modified=False,
+				)
 
 			if checked_item.get("description"):
 				item_line.description = checked_item.get("description")

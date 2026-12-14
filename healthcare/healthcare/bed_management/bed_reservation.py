@@ -30,7 +30,12 @@ def patient_has_active_reservation_for_bed(patient: str, service_unit: str) -> b
 	return bool(
 		frappe.db.exists(
 			"Bed Reservation",
-			{"patient": patient, "service_unit": service_unit, "status": RESERVATION_ACTIVE},
+			{
+				"patient": patient,
+				"service_unit": service_unit,
+				"status": RESERVATION_ACTIVE,
+				"docstatus": 1,
+			},
 		)
 	)
 
@@ -44,7 +49,8 @@ def assert_bed_reservations_enabled() -> None:
 
 
 def get_reservation_grace_hours() -> float:
-	return float(frappe.db.get_single_value("Healthcare Settings", "bed_reservation_grace_hours") or 4)
+	grace_hours = frappe.db.get_single_value("Healthcare Settings", "bed_reservation_grace_hours")
+	return float(4 if grace_hours is None else grace_hours)
 
 
 def compute_expires_on(expected_admission: datetime | str) -> datetime:
@@ -54,6 +60,30 @@ def compute_expires_on(expected_admission: datetime | str) -> datetime:
 
 def user_may_override_reservation_overlap() -> bool:
 	return bool(set(frappe.get_roles()).intersection(RESERVATION_OVERRIDE_ROLES))
+
+
+def assert_user_may_access_bed_reservation(reservation_name: str) -> None:
+	"""Enforce DocType permissions and ward scope for reservation maintenance APIs."""
+	reservation = frappe.get_doc("Bed Reservation", reservation_name)
+	reservation.check_permission("write")
+
+	from healthcare.healthcare.api.nursing_common import WardScope
+
+	roles = set(frappe.get_roles())
+	if roles.intersection(RESERVATION_OVERRIDE_ROLES):
+		return
+
+	scope = WardScope()
+	if not scope.restricted():
+		return
+
+	if reservation.service_unit not in scope.units():
+		frappe.throw(
+			_("You do not have access to reservations for bed {0}.").format(
+				frappe.bold(reservation.service_unit)
+			),
+			frappe.PermissionError,
+		)
 
 
 def intervals_overlap(start_a: datetime, end_a: datetime, start_b: datetime, end_b: datetime) -> bool:
@@ -72,6 +102,7 @@ def find_overlapping_reservations(
 		frappe.qb.from_(br)
 		.select(br.name)
 		.where(br.service_unit == service_unit)
+		.where(br.docstatus == 1)
 		.where(br.status == RESERVATION_ACTIVE)
 		.where(br.reserved_from < expires_on)
 		.where(br.expires_on > reserved_from)
@@ -193,7 +224,10 @@ def apply_bed_reserved(service_unit: str, *, reservation_reason: str | None = No
 
 
 def release_bed_from_reservation(service_unit: str, *, reason: str | None = None) -> None:
-	if frappe.db.exists("Bed Reservation", {"service_unit": service_unit, "status": RESERVATION_ACTIVE}):
+	if frappe.db.exists(
+		"Bed Reservation",
+		{"service_unit": service_unit, "status": RESERVATION_ACTIVE, "docstatus": 1},
+	):
 		return
 
 	if has_active_physical_occupancy(service_unit):
@@ -230,8 +264,14 @@ def clear_reserved_operational_state_after_admission(service_unit: str, reason: 
 
 
 def release_reservation_doc(reservation, *, status: str, reason: str | None, action: str) -> None:
+	frappe.db.set_value(
+		"Bed Reservation",
+		reservation.name,
+		"status",
+		status,
+		update_modified=True,
+	)
 	reservation.status = status
-	reservation.save(ignore_permissions=True)
 	record_reservation_audit(reservation.name, reservation.service_unit, action, reason=reason)
 	if action == "Complete on Admit" and has_active_physical_occupancy(reservation.service_unit):
 		clear_reserved_operational_state_after_admission(reservation.service_unit, reason=reason)
@@ -242,7 +282,11 @@ def release_reservation_doc(reservation, *, status: str, reason: str | None, act
 def expire_due_bed_reservations() -> None:
 	due = frappe.get_all(
 		"Bed Reservation",
-		filters={"status": RESERVATION_ACTIVE, "expires_on": ["<=", now_datetime()]},
+		filters={
+			"status": RESERVATION_ACTIVE,
+			"docstatus": 1,
+			"expires_on": ["<=", now_datetime()],
+		},
 		fields=["name"],
 	)
 	for row in due:
@@ -263,6 +307,7 @@ def complete_reservations_for_admission(patient: str, service_unit: str) -> None
 		filters={
 			"service_unit": service_unit,
 			"status": RESERVATION_ACTIVE,
+			"docstatus": 1,
 			"patient": patient,
 		},
 		pluck="name",

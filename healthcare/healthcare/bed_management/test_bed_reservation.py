@@ -42,6 +42,24 @@ class TestBedReservation(HealthcareTestSuite):
 		self.assertFalse(frappe.db.exists("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}))
 		self.assertEqual(reservation.status, RESERVATION_ACTIVE)
 
+	def test_draft_reservation_does_not_block_submit(self):
+		bed = create_beds("_Test Reserve Draft")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+		expected = add_to_date(now_datetime(), hours=3)
+		draft = new_reservation_doc(bed.name, patients[0], expected)
+		draft.insert(ignore_permissions=True)
+
+		overlap = new_reservation_doc(bed.name, patients[1], expected)
+		overlap.insert(ignore_permissions=True)
+		overlap.submit()
+		self.assertEqual(
+			RESERVED, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+
 	def test_overlapping_reservation_rejected(self):
 		bed = create_beds("_Test Reserve Overlap")[0]
 		bed.operational_readiness = VACANT
@@ -94,7 +112,7 @@ class TestBedReservation(HealthcareTestSuite):
 		bed.operational_readiness = VACANT
 		bed.save()
 		patient = frappe.get_list("Patient", pluck="name")[0]
-		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=-6))
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
 		frappe.db.set_value(
 			"Bed Reservation", reservation.name, "expires_on", add_to_date(now_datetime(), hours=-1)
 		)

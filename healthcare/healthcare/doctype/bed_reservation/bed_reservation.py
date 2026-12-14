@@ -14,6 +14,7 @@ from healthcare.healthcare.bed_management.bed_reservation import (
 	RESERVATION_RELEASED,
 	apply_bed_reserved,
 	assert_bed_reservations_enabled,
+	assert_user_may_access_bed_reservation,
 	compute_expires_on,
 	record_reservation_audit,
 	release_bed_from_reservation,
@@ -22,10 +23,35 @@ from healthcare.healthcare.bed_management.bed_reservation import (
 	validate_no_overlap_or_override,
 )
 from healthcare.healthcare.bed_management.operational_readiness import (
+	READY,
+	RESERVED,
+	VACANT,
 	bed_has_active_assignment,
 	is_bed_in_open_allocatable_pool,
 	is_inpatient_bed,
 )
+
+
+def bed_available_for_reservation_draft(
+	service_unit: str,
+	*,
+	overlap_override: bool,
+	overlap_override_reason: str | None,
+) -> bool:
+	if bed_has_active_assignment(service_unit):
+		return False
+	if is_bed_in_open_allocatable_pool(service_unit):
+		return True
+	if (
+		overlap_override
+		and user_may_override_reservation_overlap()
+		and (overlap_override_reason or "").strip()
+	):
+		operational_state = frappe.db.get_value(
+			"Healthcare Service Unit", service_unit, "operational_readiness"
+		)
+		return operational_state in (VACANT, READY, RESERVED)
+	return False
 
 
 class BedReservation(Document):
@@ -58,7 +84,11 @@ class BedReservation(Document):
 				overlap_override_reason=self.overlap_override_reason,
 			)
 
-		if self.docstatus == 0 and not is_bed_in_open_allocatable_pool(self.service_unit):
+		if self.docstatus == 0 and not bed_available_for_reservation_draft(
+			self.service_unit,
+			overlap_override=bool(self.overlap_override),
+			overlap_override_reason=self.overlap_override_reason,
+		):
 			frappe.throw(
 				_("Bed {0} is not available for reservation.").format(frappe.bold(self.service_unit)),
 				title=_("Bed Not Available"),
@@ -82,13 +112,16 @@ class BedReservation(Document):
 			overlap_override=bool(self.overlap_override),
 			overlap_override_reason=self.overlap_override_reason,
 		)
-		if not self.overlap_override and not is_bed_in_open_allocatable_pool(self.service_unit):
+		if not bed_available_for_reservation_draft(
+			self.service_unit,
+			overlap_override=bool(self.overlap_override),
+			overlap_override_reason=self.overlap_override_reason,
+		):
 			frappe.throw(
 				_("Bed {0} is not available for reservation.").format(frappe.bold(self.service_unit)),
 				title=_("Bed Not Available"),
 			)
 
-		self.status = RESERVATION_ACTIVE
 		apply_bed_reserved(self.service_unit, reservation_reason=self.notes)
 		record_reservation_audit(self.name, self.service_unit, "Activate", detail=self.notes)
 		self.db_set("status", RESERVATION_ACTIVE, update_modified=False)
@@ -103,37 +136,47 @@ class BedReservation(Document):
 def extend_bed_reservation(name: str, new_expected_admission: str, reason: str | None = None) -> str:
 	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
 	assert_bed_reservations_enabled()
+	assert_user_may_access_bed_reservation(name)
 	reservation = frappe.get_doc("Bed Reservation", name)
-	if reservation.status != RESERVATION_ACTIVE:
+	if reservation.docstatus != 1 or reservation.status != RESERVATION_ACTIVE:
 		frappe.throw(_("Only active reservations can be extended."))
 
 	reason = (reason or "").strip()
 	if not reason:
 		frappe.throw(_("A reason is required to extend a reservation."), title=_("Reason Required"))
 
-	reservation.expected_admission = get_datetime(new_expected_admission)
-	reservation.expires_on = compute_expires_on(reservation.expected_admission)
+	expected_admission = get_datetime(new_expected_admission)
+	expires_on = compute_expires_on(expected_admission)
 	validate_no_overlap_or_override(
 		reservation.service_unit,
 		get_datetime(reservation.reserved_from),
-		get_datetime(reservation.expires_on),
+		expires_on,
 		exclude_name=reservation.name,
 	)
-	reservation.save(ignore_permissions=True)
+	frappe.db.set_value(
+		"Bed Reservation",
+		reservation.name,
+		{
+			"expected_admission": expected_admission,
+			"expires_on": expires_on,
+		},
+		update_modified=True,
+	)
 	record_reservation_audit(reservation.name, reservation.service_unit, "Extend", reason=reason)
-	return reservation.expires_on
+	return expires_on
 
 
 @frappe.whitelist()
 def release_bed_reservation(name: str, reason: str | None = None) -> None:
 	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
 	assert_bed_reservations_enabled()
+	assert_user_may_access_bed_reservation(name)
 	reason = (reason or "").strip()
 	if not reason:
 		frappe.throw(_("A reason is required to release a reservation."), title=_("Reason Required"))
 
 	reservation = frappe.get_doc("Bed Reservation", name)
-	if reservation.status != RESERVATION_ACTIVE:
+	if reservation.docstatus != 1 or reservation.status != RESERVATION_ACTIVE:
 		frappe.throw(_("Only active reservations can be released."))
 
 	release_reservation_doc(
