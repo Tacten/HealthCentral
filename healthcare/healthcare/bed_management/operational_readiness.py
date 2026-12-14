@@ -176,10 +176,10 @@ def _throw_bed_not_allocatable(
 		)
 
 	if operational_state in {CLEANING, MAINTENANCE, BLOCKED} or operational_state in PROTECTED_STATES:
+		from healthcare.healthcare.bed_management.bed_block import bed_not_available_user_message
+
 		frappe.throw(
-			_("Service Unit {0} is not available for allocation (operational readiness: {1}).").format(
-				frappe.bold(service_unit), frappe.bold(operational_state)
-			),
+			bed_not_available_user_message(service_unit, operational_state),
 			title=_("Bed Not Available"),
 		)
 

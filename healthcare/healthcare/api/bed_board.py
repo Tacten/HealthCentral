@@ -9,7 +9,8 @@ from frappe import _
 from frappe.utils import now_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.api.nursing_common import WardScope
-from healthcare.healthcare.bed_management.operational_readiness import VACANT
+from healthcare.healthcare.bed_management.bed_block import latest_block_reason, user_may_view_block_reason
+from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, VACANT
 
 BED_BOARD_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
 BOARD_ROLES = BED_BOARD_ADMIN_ROLES | {"Nursing User", "Physician"}
@@ -208,13 +209,17 @@ def get_bed_board(ward: str) -> dict:
 	board_rows: list[dict] = []
 
 	for bed in beds:
+		readiness = bed.operational_readiness or VACANT
 		row = {
 			"service_unit": bed.name,
 			"label": bed.healthcare_service_unit_name or bed.name,
-			"operational_readiness": bed.operational_readiness or VACANT,
+			"operational_readiness": readiness,
 			"occupancy_status": bed.occupancy_status,
 			"occupancy": None,
+			"block_reason": None,
 		}
+		if readiness == BLOCKED and user_may_view_block_reason(bed.name):
+			row["block_reason"] = latest_block_reason(bed.name)
 		occ = occupancy_map.get(bed.name)
 		if occ:
 			row["occupancy"] = _patient_display(occ)
