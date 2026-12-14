@@ -84,9 +84,7 @@ def deactivation_blockers(service_unit: str, *, operational_readiness: str | Non
 		blockers.append(_("An inpatient is physically present or assigned to this bed."))
 	if bed_has_live_reservation(service_unit):
 		blockers.append(_("A live bed reservation is active for this bed."))
-	if bed_has_blocking_cleaning_or_maintenance(
-		service_unit, operational_readiness=operational_readiness
-	):
+	if bed_has_blocking_cleaning_or_maintenance(service_unit, operational_readiness=operational_readiness):
 		blockers.append(_("Cleaning or maintenance is in progress for this bed."))
 	return blockers
 

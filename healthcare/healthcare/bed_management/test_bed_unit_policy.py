@@ -85,9 +85,7 @@ class TestBedUnitPolicy(HealthcareTestSuite):
 		bed = create_beds("_Test Bed Hist Lock")[0]
 		bed.bed_category = "ICU"
 		bed.save()
-		history_name = frappe.db.get_value(
-			"Bed Attribute History", {"service_unit": bed.name}, "name"
-		)
+		history_name = frappe.db.get_value("Bed Attribute History", {"service_unit": bed.name}, "name")
 		row = frappe.get_doc("Bed Attribute History", history_name)
 		row.new_value = "Tampered"
 		with self.assertRaises(frappe.ValidationError):
