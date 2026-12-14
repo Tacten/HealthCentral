@@ -84,6 +84,16 @@ class BedReservation(Document):
 				overlap_override_reason=self.overlap_override_reason,
 			)
 
+		if self.docstatus == 1:
+			previous = self.get_doc_before_save()
+			if previous and get_datetime(self.expected_admission) != get_datetime(
+				previous.expected_admission
+			):
+				frappe.throw(
+					_("Use Extend Reservation to change expected admission after submit."),
+					title=_("Use Extend API"),
+				)
+
 		if self.docstatus == 0 and not bed_available_for_reservation_draft(
 			self.service_unit,
 			overlap_override=bool(self.overlap_override),
