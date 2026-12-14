@@ -25,6 +25,7 @@ from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
 
 from healthcare.healthcare.bed_management.operational_readiness import (
 	assert_service_unit_allocatable_for_admission,
+	bed_has_active_assignment,
 )
 from healthcare.healthcare.doctype.healthcare_settings.healthcare_settings import get_account
 from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
@@ -452,21 +453,17 @@ def check_out_inpatient(inpatient_record):
 	if not inpatient_record.inpatient_occupancies:
 		return
 
+	checked_out_units: list[str] = []
 	for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 		if inpatient_occupancy.left != 1:
 			inpatient_occupancy.left = True
 			inpatient_occupancy.check_out = inpatient_occupancy.check_out or now_datetime()
+			checked_out_units.append(inpatient_occupancy.service_unit)
 
-	for inpatient_occupancy in inpatient_record.inpatient_occupancies:
-		service_unit = inpatient_occupancy.service_unit
-		if frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status") != "Occupied":
+	for service_unit in checked_out_units:
+		if bed_has_active_assignment(service_unit):
 			continue
-		still_admitted_here = any(
-			row.service_unit == service_unit and row.left != 1
-			for row in inpatient_record.inpatient_occupancies
-		)
-		if not still_admitted_here:
-			frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
+		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
 
 
 def discharge_patient(inpatient_record):
