@@ -22,6 +22,16 @@ class BedHousekeepingTask(Document):
 				title=_("Task Completed"),
 			)
 
+		if (
+			previous
+			and self.status != previous.status
+			and not getattr(self.flags, "via_housekeeping_lifecycle", False)
+		):
+			frappe.throw(
+				_("Change housekeeping status using the action buttons."),
+				title=_("Use Housekeeping Actions"),
+			)
+
 		assert_housekeeping_transition(previous.status if previous else None, self.status)
 
 		if not self.requested_on:

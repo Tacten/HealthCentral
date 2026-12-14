@@ -78,6 +78,43 @@ def assert_user_may_work_task(task) -> None:
 		frappe.throw(_("This task is assigned to another user."), frappe.PermissionError)
 
 
+def _save_lifecycle_task(task) -> None:
+	task.flags.via_housekeeping_lifecycle = True
+	task.save()
+
+
+@frappe.whitelist()
+def refresh_overdue_housekeeping_tasks() -> int:
+	"""Keep overdue flags current for active housekeeping work."""
+	now = now_datetime()
+	active = list(HOUSEKEEPING_ACTIVE_STATUSES)
+	overdue_names = frappe.get_all(
+		"Bed Housekeeping Task",
+		filters={
+			"status": ["in", active],
+			"due_by": ["<", now],
+			"is_overdue": 0,
+		},
+		pluck="name",
+	)
+	for name in overdue_names:
+		frappe.db.set_value("Bed Housekeeping Task", name, "is_overdue", 1, update_modified=False)
+
+	cleared = frappe.get_all(
+		"Bed Housekeeping Task",
+		filters={
+			"status": ["in", active],
+			"due_by": [">=", now],
+			"is_overdue": 1,
+		},
+		pluck="name",
+	)
+	for name in cleared:
+		frappe.db.set_value("Bed Housekeeping Task", name, "is_overdue", 0, update_modified=False)
+
+	return len(overdue_names)
+
+
 @frappe.whitelist()
 def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 	task = frappe.get_doc("Bed Housekeeping Task", name)
@@ -92,7 +129,7 @@ def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 	task.assigned_to = assignee
 	task.assigned_on = now_datetime()
 	task.status = "Assigned"
-	task.save()
+	_save_lifecycle_task(task)
 	return task.name
 
 
@@ -106,7 +143,7 @@ def start_housekeeping_cleaning(name: str) -> str:
 	task.status = "In Progress"
 	if not task.cleaning_started_on:
 		task.cleaning_started_on = now_datetime()
-	task.save()
+	_save_lifecycle_task(task)
 	return task.name
 
 
@@ -121,7 +158,7 @@ def complete_housekeeping_cleaning(name: str, exception_remarks: str | None = No
 	task.cleaning_ended_on = now_datetime()
 	if exception_remarks:
 		task.exception_remarks = exception_remarks
-	task.save()
+	_save_lifecycle_task(task)
 	return task.name
 
 
@@ -139,7 +176,7 @@ def verify_housekeeping_task(name: str) -> str:
 	task.verified_on = verified
 	task.verified_by = frappe.session.user
 	task.completed_on = verified
-	task.save()
+	_save_lifecycle_task(task)
 
 	if not previous_active:
 		mark_bed_ready_after_cleaning(task.service_unit)
@@ -166,7 +203,7 @@ def request_housekeeping_reclean(name: str, exception_remarks: str) -> str:
 	task.verified_on = None
 	task.verified_by = None
 	task.completed_on = None
-	task.save()
+	_save_lifecycle_task(task)
 	return task.name
 
 
@@ -221,4 +258,5 @@ def _cancel_active_tasks(service_unit: str, *, reason: str | None = None) -> Non
 		task.status = "Cancelled"
 		if reason:
 			task.exception_remarks = reason
+		task.flags.via_housekeeping_lifecycle = True
 		task.save(ignore_permissions=True)

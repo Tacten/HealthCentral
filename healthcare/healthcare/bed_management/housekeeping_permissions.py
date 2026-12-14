@@ -63,9 +63,49 @@ def housekeeping_service_unit_query(user: str) -> str | None:
 		return None
 
 	active = ", ".join(frappe.db.escape(status) for status in HOUSEKEEPING_ACTIVE_STATUSES)
+	escaped_user = frappe.db.escape(user)
 	return f"""`tabHealthcare Service Unit`.name IN (
 		SELECT service_unit
 		FROM `tabBed Housekeeping Task`
-		WHERE assigned_to = {frappe.db.escape(user)}
-			AND status IN ({active})
+		WHERE status IN ({active})
+			AND (
+				assigned_to = {escaped_user}
+				OR (
+					status = 'Open'
+					AND IFNULL(assigned_to, '') = ''
+				)
+			)
 	)"""
+
+
+def has_housekeeping_service_unit_permission(doc, ptype: str = "read", user: str | None = None) -> bool:
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return None
+
+	roles = set(frappe.get_roles(user))
+	if roles.intersection(HOUSEKEEPING_ADMIN_ROLES | HOUSEKEEPING_ASSIGN_ROLES):
+		return None
+	if HOUSEKEEPING_ROLE not in roles:
+		return None
+
+	if ptype != "read":
+		return False
+
+	active = list(HOUSEKEEPING_ACTIVE_STATUSES)
+	if frappe.db.exists(
+		"Bed Housekeeping Task",
+		{"service_unit": doc.name, "status": ["in", active], "assigned_to": user},
+	):
+		return True
+
+	return bool(
+		frappe.db.exists(
+			"Bed Housekeeping Task",
+			{
+				"service_unit": doc.name,
+				"status": "Open",
+				"assigned_to": ["is", "not set"],
+			},
+		)
+	)

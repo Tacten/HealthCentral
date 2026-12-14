@@ -44,7 +44,9 @@ doctype_js = {
 	"Sales Invoice": "public/js/sales_invoice.js",
 	"Healthcare Practitioner": "public/js/healthcare_practitioner.js",
 }
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
+doctype_list_js = {
+	"Bed Housekeeping Task": ("healthcare/doctype/bed_housekeeping_task/bed_housekeeping_task_list.js"),
+}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
 
@@ -118,6 +120,9 @@ has_permission = {
 	"Bed Housekeeping Task": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_task_permission"
 	),
+	"Healthcare Service Unit": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_service_unit_permission"
+	),
 }
 
 # DocType Class
@@ -169,6 +174,7 @@ scheduler_events = {
 	"hourly": [
 		"healthcare.healthcare.api.nursing_tasks.lapse_missed_tasks",
 		"healthcare.healthcare.bed_management.bed_reservation.expire_due_bed_reservations",
+		"healthcare.healthcare.bed_management.housekeeping_task.refresh_overdue_housekeeping_tasks",
 	],
 	"daily": [
 		"healthcare.healthcare.doctype.patient_appointment.patient_appointment.update_appointment_status",
