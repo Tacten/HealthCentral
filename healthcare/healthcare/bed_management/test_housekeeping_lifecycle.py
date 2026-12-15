@@ -6,8 +6,10 @@ from frappe.utils import add_to_date, now_datetime
 from healthcare.healthcare.bed_management.housekeeping_task import (
 	HOUSEKEEPING_ROLE,
 	assign_housekeeping_task,
+	cancel_housekeeping_task,
 	complete_housekeeping_cleaning,
 	request_housekeeping_reclean,
+	skip_cleaning_to_ready,
 	start_housekeeping_cleaning,
 	verify_housekeeping_task,
 )
@@ -136,6 +138,26 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		task.save()
 		self.assertEqual("Assigned", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
 
+	def test_nursing_cannot_assign_non_housekeeping_user(self):
+		bed = create_beds("_Test HK Bad Assignee")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		frappe.set_user("Administrator")
+		with self.assertRaises(frappe.ValidationError):
+			assign_housekeeping_task(task_name, "Administrator")
+
+	def test_housekeeper_cannot_assign_other_user(self):
+		bed = create_beds("_Test HK Pickup Assign")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		frappe.set_user(HOUSEKEEPER)
+		with self.assertRaises(frappe.PermissionError):
+			assign_housekeeping_task(task_name, "Administrator")
+
 	def test_housekeeper_cannot_reassign_assigned_task(self):
 		bed = create_beds("_Test HK Reassign")[0]
 		bed.operational_readiness = READY
@@ -231,3 +253,63 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		self.assertEqual(
 			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
+
+	def test_cancel_task_leaves_bed_in_cleaning(self):
+		bed = create_beds("_Test HK Cancel")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		cancel_housekeeping_task(task_name, reason="Patient readmitted.")
+		self.assertEqual(
+			"Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status")
+		)
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+	def test_skip_cleaning_to_ready_closes_tasks(self):
+		bed = create_beds("_Test HK Skip")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		skip_cleaning_to_ready(bed.name, reason="Emergency turnaround.")
+		self.assertEqual(
+			"Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status")
+		)
+		self.assertEqual(
+			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertTrue(is_bed_in_open_allocatable_pool(bed.name))
+
+	def test_cancel_task_leaves_bed_in_cleaning(self):
+		bed = create_beds("_Test HK Cancel")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		cancel_housekeeping_task(task_name, reason="Patient readmitted.")
+		self.assertEqual(
+			"Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status")
+		)
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+	def test_skip_cleaning_to_ready_closes_tasks(self):
+		bed = create_beds("_Test HK Skip")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		skip_cleaning_to_ready(bed.name, reason="Emergency turnaround.")
+		self.assertEqual(
+			"Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status")
+		)
+		self.assertEqual(
+			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertTrue(is_bed_in_open_allocatable_pool(bed.name))

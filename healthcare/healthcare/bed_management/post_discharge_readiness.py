@@ -53,7 +53,13 @@ def set_operational_readiness_after_discharge(
 
 
 def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | None = None) -> str | None:
-	from healthcare.healthcare.bed_management.housekeeping_task import HOUSEKEEPING_ACTIVE_STATUSES
+	from healthcare.healthcare.bed_management.housekeeping_task import (
+		HOUSEKEEPING_ACTIVE_STATUSES,
+		lock_inpatient_bed_for_housekeeping,
+		task_due_by,
+	)
+
+	lock_inpatient_bed_for_housekeeping(service_unit)
 
 	if frappe.db.exists(
 		"Bed Housekeeping Task",
@@ -66,7 +72,6 @@ def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | N
 		return None
 
 	requested_on = now_datetime()
-	from healthcare.healthcare.bed_management.housekeeping_task import task_due_by
 
 	task = frappe.get_doc(
 		{
@@ -104,7 +109,10 @@ def complete_open_cleaning_task(service_unit: str) -> None:
 	from healthcare.healthcare.bed_management.housekeeping_task import (
 		HOUSEKEEPING_ACTIVE_STATUSES,
 		force_verify_housekeeping_task,
+		lock_inpatient_bed_for_housekeeping,
 	)
+
+	lock_inpatient_bed_for_housekeeping(service_unit)
 
 	for name in frappe.get_all(
 		"Bed Housekeeping Task",
