@@ -242,6 +242,95 @@ class TestTransferApproval(HealthcareTestSuite):
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed_a.name, "occupancy_status")
 		)
 
+	def _pending_approval_transfer(self):
+		self._enable_all_inter_ward_approval()
+		bed_a = create_beds("_Test Xfer Pending Appr A")[0]
+		bed_b = create_beds("_Test Xfer Pending Appr B")[0]
+		for bed in (bed_a, bed_b):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+		self.assertNotEqual(resolve_board_ward(bed_a.name), resolve_board_ward(bed_b.name))
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_a.name, now_datetime())
+		ip_record.reload()
+
+		result = ip_record.transfer(bed_b.name, now_datetime(), leave_from=bed_a.name)
+		request_name = result["transfer_request"]
+		self.assertEqual(
+			STATUS_PENDING_APPROVAL,
+			frappe.db.get_value("Inpatient Transfer Request", request_name, "status"),
+		)
+		return bed_a, bed_b, request_name
+
+	def test_pending_approval_cancel_by_source_ward(self):
+		bed_a, _bed_b, request_name = self._pending_approval_transfer()
+		nurse = "_test_xfer_cancel_src_appr@example.com"
+		self._assign_nurse_to_ward(nurse, resolve_board_ward(bed_a.name))
+		frappe.set_user(nurse)
+		try:
+			cancel_transfer_request(request_name, "Cancelled at source")
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.delete("User Permission", {"user": nurse})
+		self.assertEqual(
+			STATUS_CANCELLED,
+			frappe.db.get_value("Inpatient Transfer Request", request_name, "status"),
+		)
+
+	def test_pending_approval_cancel_by_destination_ward(self):
+		_bed_a, bed_b, request_name = self._pending_approval_transfer()
+		nurse = "_test_xfer_cancel_dest_appr@example.com"
+		self._assign_nurse_to_ward(nurse, resolve_board_ward(bed_b.name))
+		frappe.set_user(nurse)
+		try:
+			cancel_transfer_request(request_name, "Cancelled at destination")
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.delete("User Permission", {"user": nurse})
+		self.assertEqual(
+			STATUS_CANCELLED,
+			frappe.db.get_value("Inpatient Transfer Request", request_name, "status"),
+		)
+
+	def test_pending_approval_cancel_denied_outside_source_and_destination(self):
+		bed_a, bed_b, request_name = self._pending_approval_transfer()
+		bed_c = create_beds("_Test Xfer Pending Appr C")[0]
+		bed_c.operational_readiness = VACANT
+		bed_c.save(ignore_permissions=True)
+		self.assertNotEqual(resolve_board_ward(bed_c.name), resolve_board_ward(bed_a.name))
+		self.assertNotEqual(resolve_board_ward(bed_c.name), resolve_board_ward(bed_b.name))
+
+		nurse = "_test_xfer_cancel_out_appr@example.com"
+		self._assign_nurse_to_ward(nurse, resolve_board_ward(bed_c.name))
+		frappe.set_user(nurse)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				cancel_transfer_request(request_name, "Should be denied")
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.delete("User Permission", {"user": nurse})
+
+	def _assign_nurse_to_ward(self, nurse: str, ward: str) -> None:
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "Xfer",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+		frappe.db.delete("User Permission", {"user": nurse})
+		add_user_permission("Healthcare Service Unit", ward, nurse, ignore_permissions=True)
+
 	def test_source_ward_nurse_may_cancel_pending_arrival(self):
 		self._enable_arrival_confirmation_only()
 		bed_a = create_beds("_Test Xfer Cancel Source OK A")[0]
