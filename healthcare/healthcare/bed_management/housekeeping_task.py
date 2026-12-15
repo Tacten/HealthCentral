@@ -147,7 +147,8 @@ def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 
 	task.assigned_to = assignee
 	task.assigned_on = now_datetime()
-	task.status = "Assigned"
+	if task.status == "Open":
+		task.status = "Assigned"
 	_save_lifecycle_task(task)
 	return task.name
 

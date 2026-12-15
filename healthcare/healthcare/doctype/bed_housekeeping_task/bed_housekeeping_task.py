@@ -40,12 +40,16 @@ class BedHousekeepingTask(Document):
 			)
 
 		if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
+			may_assign = user_may_assign_housekeeping_task(self) or user_may_assign_housekeeping_task(
+				previous
+			)
 			if not getattr(self.flags, "via_housekeeping_lifecycle", False):
-				frappe.throw(
-					_("Assign housekeeping work using the action buttons."),
-					title=_("Use Housekeeping Actions"),
-				)
-			if not user_may_assign_housekeeping_task(previous):
+				if not may_assign:
+					frappe.throw(
+						_("Assign housekeeping work using the action buttons."),
+						title=_("Use Housekeeping Actions"),
+					)
+			elif not may_assign:
 				frappe.throw(_("You cannot assign housekeeping tasks."), frappe.PermissionError)
 
 		assert_housekeeping_transition(previous.status if previous else None, self.status)

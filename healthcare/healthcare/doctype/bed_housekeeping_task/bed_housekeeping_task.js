@@ -1,6 +1,15 @@
 // Copyright (c) 2025, Tacten and contributors
 
 const ACTIVE = ["Open", "Assigned", "In Progress", "Pending Verification"];
+const HOUSEKEEPING_ASSIGN_ROLES = new Set([
+	"Healthcare Administrator",
+	"System Manager",
+	"Nursing User",
+]);
+
+function user_may_assign_housekeeping_staff() {
+	return frappe.user_roles.some(role => HOUSEKEEPING_ASSIGN_ROLES.has(role));
+}
 
 function call_lifecycle(method, frm, extra = {}) {
 	return frappe.call({
@@ -22,6 +31,56 @@ frappe.ui.form.on("Bed Housekeeping Task", {
 		if (frm.doc.status === "Open") {
 			frm.add_custom_button(__("Assign to Me"), () =>
 				call_lifecycle("assign_housekeeping_task", frm),
+			);
+			if (user_may_assign_housekeeping_staff()) {
+				frm.add_custom_button(
+					__("Assign Worker"),
+					() => {
+						frappe.prompt(
+							[
+								{
+									fieldname: "assigned_to",
+									label: __("Assign To"),
+									fieldtype: "Link",
+									options: "User",
+									reqd: 1,
+								},
+							],
+							values =>
+								call_lifecycle("assign_housekeeping_task", frm, {
+									assigned_to: values.assigned_to,
+								}),
+							__("Assign Housekeeping"),
+						);
+					},
+					__("Actions"),
+				);
+			}
+		}
+
+		if (user_may_assign_housekeeping_staff() && frm.doc.status === "Assigned") {
+			frm.add_custom_button(
+				__("Reassign Worker"),
+				() => {
+					frappe.prompt(
+						[
+							{
+								fieldname: "assigned_to",
+								label: __("Assign To"),
+								fieldtype: "Link",
+								options: "User",
+								reqd: 1,
+								default: frm.doc.assigned_to,
+							},
+						],
+						values =>
+							call_lifecycle("assign_housekeeping_task", frm, {
+								assigned_to: values.assigned_to,
+							}),
+						__("Reassign Housekeeping"),
+					);
+				},
+				__("Actions"),
 			);
 		}
 
