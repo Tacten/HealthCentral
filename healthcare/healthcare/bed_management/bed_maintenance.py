@@ -177,6 +177,9 @@ def begin_maintenance_work(name: str) -> str:
 	assert_user_may_work_maintenance_task(task)
 	assert_maintenance_transition(task.status, "In Progress")
 
+	if task.status == "Open" and not task.assigned_to:
+		task.assigned_to = frappe.session.user
+		task.assigned_on = now_datetime()
 	task.status = "In Progress"
 	_save_lifecycle_task(task)
 	return task.name

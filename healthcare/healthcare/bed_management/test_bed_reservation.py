@@ -176,11 +176,12 @@ class TestBedReservation(HealthcareTestSuite):
 			self.skipTest("Need two patients")
 
 		first_admission = add_to_date(now_datetime(), hours=2)
-		second_admission = add_to_date(now_datetime(), hours=30)
 		first = create_submitted_reservation(bed.name, patients[0], first_admission)
-		create_submitted_reservation(bed.name, patients[1], second_admission)
+		first_expires = add_to_date(first_admission, hours=4)
+		second_admission = add_to_date(first_expires, hours=24)
+		create_submitted_reservation_from(bed.name, patients[1], second_admission, first_expires)
 
-		extended_admission = add_to_date(now_datetime(), hours=28)
+		extended_admission = add_to_date(first_expires, hours=20)
 		with self.assertRaises(frappe.ValidationError):
 			extend_bed_reservation(
 				first.name,
@@ -208,9 +209,12 @@ class TestBedReservation(HealthcareTestSuite):
 		if len(patients) < 2:
 			self.skipTest("Need two patients")
 
-		first = create_submitted_reservation(bed.name, patients[0], add_to_date(now_datetime(), hours=2))
-		create_submitted_reservation(bed.name, patients[1], add_to_date(now_datetime(), hours=30))
-		extended_admission = add_to_date(now_datetime(), hours=28)
+		first_admission = add_to_date(now_datetime(), hours=2)
+		first = create_submitted_reservation(bed.name, patients[0], first_admission)
+		first_expires = add_to_date(first_admission, hours=4)
+		second_admission = add_to_date(first_expires, hours=24)
+		create_submitted_reservation_from(bed.name, patients[1], second_admission, first_expires)
+		extended_admission = add_to_date(first_expires, hours=20)
 
 		with self.assertRaises(frappe.ValidationError):
 			extend_bed_reservation(
@@ -235,6 +239,14 @@ def new_reservation_doc(service_unit, patient, expected_admission):
 
 def create_submitted_reservation(service_unit, patient, expected_admission):
 	doc = new_reservation_doc(service_unit, patient, expected_admission)
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+	return doc
+
+
+def create_submitted_reservation_from(service_unit, patient, expected_admission, reserved_from):
+	doc = new_reservation_doc(service_unit, patient, expected_admission)
+	doc.reserved_from = reserved_from
 	doc.insert(ignore_permissions=True)
 	doc.submit()
 	return doc

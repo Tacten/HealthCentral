@@ -7,6 +7,7 @@ from frappe.utils import now_datetime
 
 from healthcare.healthcare.bed_management.bed_maintenance import (
 	MAINTENANCE_ACTIVE_STATUSES,
+	MAINTENANCE_ADMIN_ROLES,
 	assert_maintenance_transition,
 	user_may_assign_maintenance_task,
 )
@@ -55,15 +56,20 @@ class BedMaintenanceTask(Document):
 			)
 
 		if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
-			may_assign = user_may_assign_maintenance_task(self) or user_may_assign_maintenance_task(previous)
-			if not getattr(self.flags, "via_maintenance_lifecycle", False):
-				if not may_assign:
-					frappe.throw(
-						_("Assign maintenance work using the action buttons."),
-						title=_("Use Maintenance Actions"),
-					)
-			elif not may_assign:
-				frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
+			if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
+				pass
+			else:
+				may_assign = user_may_assign_maintenance_task(self) or user_may_assign_maintenance_task(
+					previous
+				)
+				if not getattr(self.flags, "via_maintenance_lifecycle", False):
+					if not may_assign:
+						frappe.throw(
+							_("Assign maintenance work using the action buttons."),
+							title=_("Use Maintenance Actions"),
+						)
+				elif not may_assign:
+					frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
 
 		assert_maintenance_transition(previous.status if previous else None, self.status)
 

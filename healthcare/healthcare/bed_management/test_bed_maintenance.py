@@ -189,6 +189,39 @@ class TestBedMaintenance(HealthcareTestSuite):
 				}
 			).insert()
 
+	def test_begin_work_assigns_open_task_to_worker(self):
+		bed = create_beds("_Test Maint Begin Assign")[0]
+		task_name = start_bed_maintenance(bed.name, "Auto assign on begin")
+		user = "_test_maint_begin@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": user,
+					"first_name": "Begin",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Maintenance User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": user})
+			frappe.get_doc("User", user).add_roles("Maintenance User")
+
+		frappe.set_user(user)
+		try:
+			begin_maintenance_work(task_name)
+		finally:
+			frappe.set_user("Administrator")
+
+		self.assertEqual(
+			user,
+			frappe.db.get_value("Bed Maintenance Task", task_name, "assigned_to"),
+		)
+		self.assertEqual(
+			"In Progress",
+			frappe.db.get_value("Bed Maintenance Task", task_name, "status"),
+		)
+
 	def test_maintenance_user_only_sees_assigned_or_open_tasks(self):
 		bed_a = create_beds("_Test Maint Scope A")[0]
 		bed_b = create_beds("_Test Maint Scope B")[0]

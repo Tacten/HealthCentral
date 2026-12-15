@@ -42,10 +42,10 @@ def has_maintenance_task_permission(doc, ptype: str = "read", user: str | None =
 	if ptype in ("delete", "submit", "cancel"):
 		return False
 
-	if doc.status == "Open" and not doc.assigned_to:
+	if doc.assigned_to == user:
 		return ptype in ("read", "write")
 
-	if doc.assigned_to == user:
+	if doc.status == "Open" and not doc.assigned_to:
 		return ptype in ("read", "write")
 
 	return False
