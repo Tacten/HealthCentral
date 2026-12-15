@@ -376,7 +376,7 @@
    "fieldname": "bed_suitability_rules_html",
    "fieldtype": "HTML",
    "label": "Rule Catalogue",
-   "options": "<p class=\"text-muted\">Configure per-rule warn vs hard-block behaviour in <a href=\"/app/bed-suitability-rule\">Bed Suitability Rule</a>. Rules are read on each admit or transfer submit (not while a form stays open).</p>"
+   "options": "<p class=\"text-muted\">Configure per-rule warn vs hard-block behaviour in <a href=\"/app/bed-suitability-rule\">Bed Suitability Rule</a>. Rules are read on each admit or transfer submit (not while a form stays open). Hard Block cannot be overridden; use Enabled to turn a rule off.</p>"
   },
   {
    "fieldname": "column_break_bed_mgmt",

@@ -22,6 +22,7 @@ ENFORCEMENT_WARN = "Warn"
 ENFORCEMENT_HARD_BLOCK = "Hard Block"
 
 CATALOGUE_CACHE_KEY = "bed_suitability_rule_catalogue"
+LEGACY_HARD_BLOCK_STASH_KEY = "bed_suitability_legacy_hard_blocks"
 
 
 class BedSuitabilityWarning(frappe.ValidationError):
@@ -39,12 +40,23 @@ def user_may_override_bed_suitability() -> bool:
 	return bool(set(frappe.get_roles()).intersection(SUITABILITY_OVERRIDE_ROLES))
 
 
+def _catalogue_cache_key(company: str) -> str:
+	return f"{CATALOGUE_CACHE_KEY}:{company}"
+
+
 def clear_suitability_rule_cache(_doc=None, _method=None) -> None:
-	frappe.cache.delete_value(CATALOGUE_CACHE_KEY)
+	"""Clear catalogue cache. When called from a rule doc event, clear that company only."""
+	company = getattr(_doc, "company", None) if _doc is not None else None
+	if company:
+		frappe.cache.delete_value(_catalogue_cache_key(company))
+		return
+	# Broad clear (seed / tests): drop known company keys when possible
+	for name in frappe.get_all("Company", pluck="name"):
+		frappe.cache.delete_value(_catalogue_cache_key(name))
 
 
 def _load_catalogue_for_company(company: str) -> dict[str, frappe._dict]:
-	if not company or not frappe.db.table_exists("tabBed Suitability Rule"):
+	if not company or not frappe.db.table_exists("Bed Suitability Rule"):
 		return {}
 	rows = frappe.get_all(
 		"Bed Suitability Rule",
@@ -59,12 +71,14 @@ def get_rule_catalogue(company: str | None) -> dict[str, frappe._dict]:
 	if not company:
 		return {}
 
-	cache = frappe.cache.get_value(CATALOGUE_CACHE_KEY) or {}
-	if company not in cache:
-		catalogue = _load_catalogue_for_company(company)
-		cache[company] = catalogue
-		frappe.cache.set_value(CATALOGUE_CACHE_KEY, cache)
-	return cache[company]
+	cache_key = _catalogue_cache_key(company)
+	cached = frappe.cache.get_value(cache_key)
+	if cached is not None:
+		return cached
+
+	catalogue = _load_catalogue_for_company(company)
+	frappe.cache.set_value(cache_key, catalogue)
+	return catalogue
 
 
 def seed_default_suitability_rules(company: str, *, hard_by_rule: dict[str, bool] | None = None) -> None:
@@ -86,25 +100,72 @@ def seed_default_suitability_rules(company: str, *, hard_by_rule: dict[str, bool
 	clear_suitability_rule_cache()
 
 
-def _legacy_hard_block_enabled(rule: str) -> bool:
+def seed_suitability_rules_for_company(doc, _method=None) -> None:
+	"""Ensure new companies get the default warn catalogue."""
+	if not doc or not doc.name:
+		return
+	if not frappe.db.table_exists("Bed Suitability Rule"):
+		return
+	seed_default_suitability_rules(doc.name)
+
+
+def read_legacy_hard_block_flags() -> dict[str, bool]:
+	"""Read Healthcare Settings Singles flags (safe before or after field removal).
+
+	Uses raw SQL because ``tabSingles`` has no standard DocType metadata columns,
+	so ``frappe.db.get_value("Singles", ...)`` fails with ORDER BY creation.
+	"""
 	fieldmap = {
 		RULE_GENDER: "bed_suitability_hard_block_gender",
 		RULE_ISOLATION: "bed_suitability_hard_block_isolation",
 		RULE_CARE_LEVEL: "bed_suitability_hard_block_care_level",
 	}
-	fieldname = fieldmap.get(rule)
-	if not fieldname:
+	hard_by_rule: dict[str, bool] = {}
+	for rule, fieldname in fieldmap.items():
+		value = frappe.db.sql(
+			"select value from tabSingles where doctype=%s and field=%s",
+			("Healthcare Settings", fieldname),
+		)
+		raw = value[0][0] if value else None
+		hard_by_rule[rule] = bool(int(raw or 0))
+	return hard_by_rule
+
+
+def stash_legacy_suitability_hard_blocks() -> None:
+	"""pre_model_sync: preserve Singles values before Healthcare Settings fields drop."""
+	frappe.cache.set_value(LEGACY_HARD_BLOCK_STASH_KEY, read_legacy_hard_block_flags())
+
+
+def get_stashed_legacy_hard_blocks() -> dict[str, bool]:
+	stashed = frappe.cache.get_value(LEGACY_HARD_BLOCK_STASH_KEY)
+	if isinstance(stashed, dict):
+		return stashed
+	return read_legacy_hard_block_flags()
+
+
+def _legacy_hard_block_enabled(rule: str) -> bool:
+	return bool(read_legacy_hard_block_flags().get(rule))
+
+
+def _catalogue_configured_for_company(company: str | None) -> bool:
+	"""True when this company has at least one Bed Suitability Rule row."""
+	if not company:
 		return False
-	return bool(frappe.db.get_single_value("Healthcare Settings", fieldname))
+	return bool(get_rule_catalogue(company))
+
+
+def _any_suitability_rules_exist() -> bool:
+	if not frappe.db.table_exists("Bed Suitability Rule"):
+		return False
+	return bool(frappe.get_all("Bed Suitability Rule", limit=1, pluck="name"))
 
 
 def _rule_is_enabled(rule: str, company: str | None) -> bool:
+	"""Missing rule types stay enabled (default warn). Disable only via enabled=0."""
 	catalogue = get_rule_catalogue(company)
 	row = catalogue.get(rule)
 	if row is not None:
 		return bool(row.enabled)
-	if catalogue:
-		return False
 	return True
 
 
@@ -113,7 +174,8 @@ def _hard_block_enabled(rule: str, company: str | None) -> bool:
 	row = catalogue.get(rule)
 	if row is not None:
 		return bool(row.enabled) and row.enforcement_mode == ENFORCEMENT_HARD_BLOCK
-	if frappe.db.count("Bed Suitability Rule"):
+	# Missing row for this company → warn default, never hard-block from a sibling company's catalogue
+	if _catalogue_configured_for_company(company) or _any_suitability_rules_exist():
 		return False
 	return _legacy_hard_block_enabled(rule)
 
@@ -229,10 +291,11 @@ def enforce_bed_suitability(
 	*,
 	action: str,
 	suitability_override_reason: str | None = None,
-) -> None:
-	findings = evaluate_bed_suitability(inpatient_record, service_unit)
+	findings: list[SuitabilityFinding] | None = None,
+) -> list[SuitabilityFinding]:
+	findings = findings if findings is not None else evaluate_bed_suitability(inpatient_record, service_unit)
 	if not findings:
-		return
+		return findings
 
 	hard_findings = [finding for finding in findings if finding.hard_block]
 	if hard_findings:
@@ -254,6 +317,8 @@ def enforce_bed_suitability(
 			_("You do not have permission to override bed suitability warnings."),
 			frappe.PermissionError,
 		)
+
+	return findings
 
 
 def record_bed_allocation_audit(
