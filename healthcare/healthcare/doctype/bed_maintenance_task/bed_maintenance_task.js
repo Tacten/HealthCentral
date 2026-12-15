@@ -1,11 +1,19 @@
 // Copyright (c) 2025, Tacten and contributors
 
 const ACTIVE = ["Open", "In Progress", "Pending Return to Service"];
+const MAINTENANCE_ADMIN_ASSIGN_ROLES = new Set([
+	"Healthcare Administrator",
+	"System Manager",
+]);
 
-function call_maintenance(method, frm) {
+function user_may_assign_maintenance_staff() {
+	return frappe.user_roles.some(role => MAINTENANCE_ADMIN_ASSIGN_ROLES.has(role));
+}
+
+function call_maintenance(method, frm, extra = {}) {
 	return frappe.call({
 		method: `healthcare.healthcare.bed_management.bed_maintenance.${method}`,
-		args: { name: frm.doc.name },
+		args: { name: frm.doc.name, ...extra },
 		freeze: true,
 		callback() {
 			frm.reload_doc();
@@ -21,17 +29,63 @@ frappe.ui.form.on("Bed Maintenance Task", {
 
 		if (frm.doc.status === "Open") {
 			frm.add_custom_button(__("Assign to Me"), () =>
-				frappe.call({
-					method: "healthcare.healthcare.bed_management.bed_maintenance.assign_maintenance_task",
-					args: { name: frm.doc.name },
-					freeze: true,
-					callback() {
-						frm.reload_doc();
-					},
-				}),
+				call_maintenance("assign_maintenance_task", frm),
 			);
+			if (user_may_assign_maintenance_staff()) {
+				frm.add_custom_button(
+					__("Assign Worker"),
+					() => {
+						frappe.prompt(
+							[
+								{
+									fieldname: "assigned_to",
+									label: __("Assign To"),
+									fieldtype: "Link",
+									options: "User",
+									reqd: 1,
+								},
+							],
+							values =>
+								call_maintenance("assign_maintenance_task", frm, {
+									assigned_to: values.assigned_to,
+								}),
+							__("Assign Maintenance"),
+						);
+					},
+					__("Actions"),
+				);
+			}
 			frm.add_custom_button(__("Begin Work"), () =>
 				call_maintenance("begin_maintenance_work", frm),
+			);
+		}
+
+		if (
+			user_may_assign_maintenance_staff() &&
+			["In Progress", "Pending Return to Service"].includes(frm.doc.status)
+		) {
+			frm.add_custom_button(
+				__("Reassign Worker"),
+				() => {
+					frappe.prompt(
+						[
+							{
+								fieldname: "assigned_to",
+								label: __("Assign To"),
+								fieldtype: "Link",
+								options: "User",
+								reqd: 1,
+								default: frm.doc.assigned_to,
+							},
+						],
+						values =>
+							call_maintenance("assign_maintenance_task", frm, {
+								assigned_to: values.assigned_to,
+							}),
+						__("Reassign Maintenance"),
+					);
+				},
+				__("Actions"),
 			);
 		}
 

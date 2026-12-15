@@ -159,6 +159,18 @@ class TestBedMaintenance(HealthcareTestSuite):
 		with self.assertRaises(frappe.ValidationError):
 			task.save()
 
+	def test_direct_maintenance_task_create_blocked(self):
+		bed = create_beds("_Test Maint Direct Create")[0]
+		with self.assertRaises(frappe.ValidationError):
+			frappe.get_doc(
+				{
+					"doctype": "Bed Maintenance Task",
+					"service_unit": bed.name,
+					"status": "Open",
+					"reason": "Direct create",
+				}
+			).insert()
+
 	def test_admit_rejects_maintenance_bed(self):
 		bed = create_beds("_Test Maint Admit")[0]
 		start_bed_maintenance(bed.name, "Fixture repair")

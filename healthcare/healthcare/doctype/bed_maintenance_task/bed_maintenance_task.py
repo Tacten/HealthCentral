@@ -12,6 +12,14 @@ from healthcare.healthcare.bed_management.bed_maintenance import (
 
 
 class BedMaintenanceTask(Document):
+	def before_insert(self):
+		if frappe.flags.in_import or getattr(self.flags, "via_maintenance_lifecycle", False):
+			return
+		frappe.throw(
+			_("Start maintenance from the bed actions instead of creating a task directly."),
+			title=_("Use Start Maintenance"),
+		)
+
 	def validate(self):
 		previous = self.get_doc_before_save()
 		if previous and previous.status == "Completed" and self.status != "Completed":
@@ -37,12 +45,14 @@ class BedMaintenanceTask(Document):
 			)
 
 		if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
+			may_assign = user_may_assign_maintenance_task(self) or user_may_assign_maintenance_task(previous)
 			if not getattr(self.flags, "via_maintenance_lifecycle", False):
-				frappe.throw(
-					_("Assign maintenance work using the action buttons."),
-					title=_("Use Maintenance Actions"),
-				)
-			if not user_may_assign_maintenance_task(previous):
+				if not may_assign:
+					frappe.throw(
+						_("Assign maintenance work using the action buttons."),
+						title=_("Use Maintenance Actions"),
+					)
+			elif not may_assign:
 				frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
 
 		assert_maintenance_transition(previous.status if previous else None, self.status)

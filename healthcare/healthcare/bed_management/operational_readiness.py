@@ -285,19 +285,14 @@ def is_bed_in_open_allocatable_pool(
 			if patient_has_active_reservation_for_bed(patient, service_unit):
 				if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
 					return False
-				from healthcare.healthcare.bed_management.bed_unit_policy import (
-					bed_has_open_housekeeping_task,
-				)
+				from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+				if bed_has_active_maintenance_task(service_unit):
+					return False
+				from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 
 				if bed_has_open_housekeeping_task(service_unit):
 					return False
-				if frappe.db.table_exists("tabBed Maintenance Task"):
-					from healthcare.healthcare.bed_management.bed_maintenance import (
-						bed_has_active_maintenance_task,
-					)
-
-					if bed_has_active_maintenance_task(service_unit):
-						return False
 				return True
 			return False
 		if operational_state == HELD_FOR_RETURN and patient:

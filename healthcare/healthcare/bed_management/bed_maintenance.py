@@ -152,6 +152,7 @@ def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str |
 			"expected_end_on": get_datetime(expected_end_on) if expected_end_on else None,
 		}
 	)
+	task.flags.via_maintenance_lifecycle = True
 	task.insert(ignore_permissions=True)
 
 	from healthcare.healthcare.bed_management.bed_block import _apply_operational_transition
