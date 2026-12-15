@@ -167,6 +167,39 @@ class TestBedReservation(HealthcareTestSuite):
 		expires_on = frappe.db.get_value("Bed Reservation", reservation.name, "expires_on")
 		self.assertEqual(get_datetime(expires_on), add_to_date(new_admission, hours=4))
 
+	def test_extend_can_override_overlap_with_reason(self):
+		bed = create_beds("_Test Reserve Extend Overlap")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+
+		first_admission = add_to_date(now_datetime(), hours=2)
+		second_admission = add_to_date(now_datetime(), hours=30)
+		first = create_submitted_reservation(bed.name, patients[0], first_admission)
+		create_submitted_reservation(bed.name, patients[1], second_admission)
+
+		extended_admission = add_to_date(now_datetime(), hours=28)
+		with self.assertRaises(frappe.ValidationError):
+			extend_bed_reservation(
+				first.name,
+				extended_admission,
+				reason="Would overlap without override",
+			)
+
+		extend_bed_reservation(
+			first.name,
+			extended_admission,
+			reason="Clinical priority extension",
+			overlap_override=1,
+			overlap_override_reason="Same-day ward capacity plan approved",
+		)
+		self.assertEqual(
+			get_datetime(frappe.db.get_value("Bed Reservation", first.name, "expires_on")),
+			add_to_date(extended_admission, hours=4),
+		)
+
 
 def new_reservation_doc(service_unit, patient, expected_admission):
 	return frappe.get_doc(

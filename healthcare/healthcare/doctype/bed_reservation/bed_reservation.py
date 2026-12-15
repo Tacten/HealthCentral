@@ -147,15 +147,28 @@ class BedReservation(Document):
 
 
 @frappe.whitelist()
-def extend_bed_reservation(name: str, new_expected_admission: str, reason: str | None = None) -> str:
+def extend_bed_reservation(
+	name: str,
+	new_expected_admission: str,
+	reason: str | None = None,
+	overlap_override: bool | int = False,
+	overlap_override_reason: str | None = None,
+) -> str:
 	if not isinstance(name, str):
 		frappe.throw(_("Invalid reservation."))
 	frappe.only_for(("Healthcare Administrator", "System Manager", "Nursing User"))
 	assert_bed_reservations_enabled()
 	assert_user_may_access_bed_reservation(name)
-	reservation = frappe.get_doc("Bed Reservation", name)
-	if reservation.docstatus != 1 or reservation.status != RESERVATION_ACTIVE:
+	locked = frappe.db.get_value(
+		"Bed Reservation",
+		name,
+		["docstatus", "status"],
+		as_dict=True,
+		for_update=True,
+	)
+	if not locked or locked.docstatus != 1 or locked.status != RESERVATION_ACTIVE:
 		frappe.throw(_("Only active reservations can be extended."))
+	reservation = frappe.get_doc("Bed Reservation", name)
 
 	reason = (reason or "").strip()
 	if not reason:
@@ -170,6 +183,8 @@ def extend_bed_reservation(name: str, new_expected_admission: str, reason: str |
 		get_datetime(reservation.reserved_from),
 		expires_on,
 		exclude_name=reservation.name,
+		overlap_override=bool(overlap_override),
+		overlap_override_reason=overlap_override_reason,
 	)
 	frappe.db.set_value(
 		"Bed Reservation",
@@ -195,9 +210,17 @@ def release_bed_reservation(name: str, reason: str | None = None) -> None:
 	if not reason:
 		frappe.throw(_("A reason is required to release a reservation."), title=_("Reason Required"))
 
-	reservation = frappe.get_doc("Bed Reservation", name)
-	if reservation.docstatus != 1 or reservation.status != RESERVATION_ACTIVE:
+	locked = frappe.db.get_value(
+		"Bed Reservation",
+		name,
+		["docstatus", "status"],
+		as_dict=True,
+		for_update=True,
+	)
+	if not locked or locked.docstatus != 1 or locked.status != RESERVATION_ACTIVE:
 		frappe.throw(_("Only active reservations can be released."))
+
+	reservation = frappe.get_doc("Bed Reservation", name)
 
 	release_reservation_doc(
 		reservation,
