@@ -176,8 +176,9 @@ class TestBedReservation(HealthcareTestSuite):
 		if len(patients) < 2:
 			self.skipTest("Need two patients")
 
-		first_admission = add_to_date(now_datetime(), hours=2)
-		first = create_submitted_reservation(bed.name, patients[0], first_admission)
+		reserved_from = now_datetime()
+		first_admission = add_to_date(reserved_from, hours=2)
+		first = create_submitted_reservation_from(bed.name, patients[0], first_admission, reserved_from)
 		first_expires = add_to_date(first_admission, hours=4)
 		second_admission = add_to_date(first_expires, hours=24)
 		create_submitted_reservation_from(bed.name, patients[1], second_admission, first_expires)
@@ -210,8 +211,9 @@ class TestBedReservation(HealthcareTestSuite):
 		if len(patients) < 2:
 			self.skipTest("Need two patients")
 
-		first_admission = add_to_date(now_datetime(), hours=2)
-		first = create_submitted_reservation(bed.name, patients[0], first_admission)
+		reserved_from = now_datetime()
+		first_admission = add_to_date(reserved_from, hours=2)
+		first = create_submitted_reservation_from(bed.name, patients[0], first_admission, reserved_from)
 		first_expires = add_to_date(first_admission, hours=4)
 		second_admission = add_to_date(first_expires, hours=24)
 		create_submitted_reservation_from(bed.name, patients[1], second_admission, first_expires)

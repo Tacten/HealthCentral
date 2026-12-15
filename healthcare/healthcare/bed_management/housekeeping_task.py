@@ -195,13 +195,15 @@ def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 	if user_may_pick_housekeeping_assignee():
 		assignee = (assigned_to or frappe.session.user).strip()
 		assert_housekeeping_assignee(assignee)
+	elif task.status != "Open" or task.assigned_to:
+		frappe.throw(_("You can only assign open unassigned tasks to yourself."), frappe.PermissionError)
 	else:
 		if assigned_to and assigned_to.strip() != frappe.session.user:
 			frappe.throw(_("You can only assign this task to yourself."), frappe.PermissionError)
 		assignee = frappe.session.user
 		assert_housekeeping_assignee(assignee)
 
-	if task.assigned_to and task.assigned_to != assignee:
+	if task.assigned_to and task.assigned_to != assignee and not user_may_pick_housekeeping_assignee():
 		frappe.throw(_("This task is already assigned to another user."), frappe.ValidationError)
 
 	task.assigned_to = assignee
@@ -317,8 +319,19 @@ def skip_cleaning_to_ready(service_unit: str, reason: str | None = None) -> None
 	if not frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required"):
 		frappe.throw(_("Post-discharge cleaning is already disabled in Healthcare Settings."))
 
+	active_names = frappe.get_all(
+		"Bed Housekeeping Task",
+		filters={"service_unit": service_unit, "status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)]},
+		pluck="name",
+	)
+	for name in active_names:
+		_load_housekeeping_task_for_update(name)
 	lock_inpatient_bed_for_housekeeping(service_unit)
-	_cancel_active_tasks(service_unit, reason=reason or _("Cleaning skipped by administrator."))
+	_cancel_active_tasks(
+		service_unit,
+		reason=reason or _("Cleaning skipped by administrator."),
+		task_names=active_names,
+	)
 	mark_bed_ready_after_cleaning(service_unit)
 
 
@@ -354,12 +367,19 @@ def force_verify_housekeeping_task(name: str, *, user: str | None = None) -> Non
 	)
 
 
-def _cancel_active_tasks(service_unit: str, *, reason: str | None = None) -> None:
-	for name in frappe.get_all(
-		"Bed Housekeeping Task",
-		filters={"service_unit": service_unit, "status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)]},
-		pluck="name",
-	):
+def _cancel_active_tasks(
+	service_unit: str,
+	*,
+	reason: str | None = None,
+	task_names: list[str] | None = None,
+) -> None:
+	if task_names is None:
+		task_names = frappe.get_all(
+			"Bed Housekeeping Task",
+			filters={"service_unit": service_unit, "status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)]},
+			pluck="name",
+		)
+	for name in task_names:
 		_load_housekeeping_task_for_update(name)
 		task = frappe.get_doc("Bed Housekeeping Task", name)
 		task.status = "Cancelled"
