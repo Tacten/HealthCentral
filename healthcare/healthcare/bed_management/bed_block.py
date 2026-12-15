@@ -159,7 +159,4 @@ def start_maintenance_hold(service_unit: str, reason: str, expected_end_on: str 
 	"""Explicit maintenance entry — never uses Blocked as a substitute."""
 	from healthcare.healthcare.bed_management.bed_maintenance import start_bed_maintenance
 
-	start_bed_maintenance(service_unit, reason, expected_end_on=expected_end_on)
-	return (
-		frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or MAINTENANCE
-	)
+	return start_bed_maintenance(service_unit, reason, expected_end_on=expected_end_on)

@@ -2,7 +2,11 @@
 
 import frappe
 
-from healthcare.healthcare.bed_management.bed_block import assert_bed_available_for_reservation, block_bed
+from healthcare.healthcare.bed_management.bed_block import (
+	assert_bed_available_for_reservation,
+	block_bed,
+	start_maintenance_hold,
+)
 from healthcare.healthcare.bed_management.bed_maintenance import (
 	assign_maintenance_task,
 	begin_maintenance_work,
@@ -36,6 +40,14 @@ class TestBedMaintenance(HealthcareTestSuite):
 			"Bed Maintenance Task",
 			{"service_unit": bed_name, "status": ["!=", "Completed"]},
 			"name",
+		)
+
+	def test_start_maintenance_hold_creates_task(self):
+		bed = create_beds("_Test Maint Hold API")[0]
+		task_name = start_maintenance_hold(bed.name, "Scheduled repair")
+		self.assertTrue(frappe.db.exists("Bed Maintenance Task", task_name))
+		self.assertEqual(
+			MAINTENANCE, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
 
 	def test_maintenance_lifecycle_requires_return_to_service(self):
