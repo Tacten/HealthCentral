@@ -125,6 +125,16 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 			transition_operational_readiness(bed.name, READY)
 		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
 
+	def test_form_assignment_moves_task_to_assigned(self):
+		bed = create_beds("_Test HK Form Assign")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.assigned_to = HOUSEKEEPER
+		task.save()
+		self.assertEqual("Assigned", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
+
 	def test_housekeeper_cannot_reassign_assigned_task(self):
 		bed = create_beds("_Test HK Reassign")[0]
 		bed.operational_readiness = READY
