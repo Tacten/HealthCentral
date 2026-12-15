@@ -116,14 +116,27 @@ def mark_bed_returned_after_maintenance(service_unit: str, *, reason: str | None
 	doc.save(ignore_permissions=True)
 
 
+def _assert_whitelisted_name(value: object, *, label: str) -> str:
+	if not isinstance(value, str) or not value.strip():
+		frappe.throw(_(label))
+	return value
+
+
 @frappe.whitelist()
 def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str | None = None) -> str:
+	service_unit = _assert_whitelisted_name(service_unit, label=_("Invalid bed."))
 	assert_user_may_start_bed_maintenance()
 	assert_may_access_bed_for_maintenance_start(service_unit)
 
 	reason = (reason or "").strip()
 	if not reason:
 		frappe.throw(_("A reason is required to start maintenance."), title=_("Reason Required"))
+
+	frappe.db.get_value("Healthcare Service Unit", service_unit, "name", for_update=True)
+	if bed_has_active_maintenance_task(service_unit):
+		frappe.throw(
+			_("This bed already has an active maintenance task."), title=_("Maintenance In Progress")
+		)
 
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	if not doc.inpatient_occupancy:
@@ -134,11 +147,6 @@ def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str |
 		frappe.throw(
 			_("Maintenance can only start from Vacant or Ready for allocation."),
 			title=_("Invalid Maintenance Start"),
-		)
-
-	if bed_has_active_maintenance_task(service_unit):
-		frappe.throw(
-			_("This bed already has an active maintenance task."), title=_("Maintenance In Progress")
 		)
 
 	started_on = now_datetime()
@@ -163,6 +171,7 @@ def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str |
 
 @frappe.whitelist()
 def begin_maintenance_work(name: str) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
 	task = frappe.get_doc("Bed Maintenance Task", name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	assert_user_may_work_maintenance_task(task)
@@ -175,6 +184,7 @@ def begin_maintenance_work(name: str) -> str:
 
 @frappe.whitelist()
 def complete_maintenance_work(name: str) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
 	task = frappe.get_doc("Bed Maintenance Task", name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	assert_user_may_work_maintenance_task(task)
@@ -188,13 +198,14 @@ def complete_maintenance_work(name: str) -> str:
 
 @frappe.whitelist()
 def confirm_return_to_service(name: str) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
+	locked_status = frappe.db.get_value("Bed Maintenance Task", name, "status", for_update=True)
+	if locked_status != "Pending Return to Service":
+		frappe.throw(_("Return to service can only be confirmed after maintenance work is completed."))
 	task = frappe.get_doc("Bed Maintenance Task", name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	assert_user_may_work_maintenance_task(task)
 	assert_maintenance_transition(task.status, "Completed")
-
-	if task.status != "Pending Return to Service":
-		frappe.throw(_("Return to service can only be confirmed after maintenance work is completed."))
 
 	other_active = frappe.db.exists(
 		"Bed Maintenance Task",
@@ -219,6 +230,7 @@ def confirm_return_to_service(name: str) -> str:
 
 @frappe.whitelist()
 def assign_maintenance_task(name: str, assigned_to: str | None = None) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
 	task = frappe.get_doc("Bed Maintenance Task", name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	if not user_may_assign_maintenance_task(task):

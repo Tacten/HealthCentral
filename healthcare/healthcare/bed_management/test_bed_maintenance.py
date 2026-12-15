@@ -189,6 +189,42 @@ class TestBedMaintenance(HealthcareTestSuite):
 				}
 			).insert()
 
+	def test_maintenance_user_only_sees_assigned_or_open_tasks(self):
+		bed_a = create_beds("_Test Maint Scope A")[0]
+		bed_b = create_beds("_Test Maint Scope B")[0]
+		open_task = start_bed_maintenance(bed_a.name, "Scope test open")
+		assigned_task = start_bed_maintenance(bed_b.name, "Scope test assigned")
+		frappe.db.set_value(
+			"Bed Maintenance Task",
+			assigned_task,
+			{"assigned_to": "Administrator", "status": "In Progress"},
+			update_modified=False,
+		)
+
+		user = "_test_maint_scope@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": user,
+					"first_name": "Scope",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Maintenance User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": user})
+			frappe.get_doc("User", user).add_roles("Maintenance User")
+
+		frappe.set_user(user)
+		try:
+			visible = set(frappe.get_list("Bed Maintenance Task", pluck="name"))
+			self.assertIn(open_task, visible)
+			self.assertNotIn(assigned_task, visible)
+			self.assertFalse(frappe.has_permission("Bed Maintenance Task", "read", assigned_task))
+		finally:
+			frappe.set_user("Administrator")
+
 	def test_admit_rejects_maintenance_bed(self):
 		bed = create_beds("_Test Maint Admit")[0]
 		start_bed_maintenance(bed.name, "Fixture repair")
