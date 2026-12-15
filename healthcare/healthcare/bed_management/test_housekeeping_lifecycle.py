@@ -7,6 +7,7 @@ from healthcare.healthcare.bed_management.housekeeping_task import (
 	HOUSEKEEPING_ROLE,
 	assign_housekeeping_task,
 	complete_housekeeping_cleaning,
+	request_housekeeping_reclean,
 	start_housekeeping_cleaning,
 	verify_housekeeping_task,
 )
@@ -201,3 +202,32 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 					"status": "Open",
 				}
 			).insert()
+
+	def test_reclean_keeps_bed_cleaning_until_verified(self):
+		bed = create_beds("_Test HK Reclean")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		frappe.set_user(HOUSEKEEPER)
+		assign_housekeeping_task(task_name)
+		start_housekeeping_cleaning(task_name)
+		complete_housekeeping_cleaning(task_name)
+		frappe.set_user("Administrator")
+
+		request_housekeeping_reclean(task_name, "High-touch surfaces missed.")
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		self.assertEqual("In Progress", task.status)
+		self.assertEqual(1, task.is_reclean)
+		self.assertEqual("High-touch surfaces missed.", task.exception_remarks)
+		self.assertIsNone(task.cleaning_ended_on)
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+		complete_housekeeping_cleaning(task_name)
+		verify_housekeeping_task(task_name)
+		self.assertEqual(
+			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
