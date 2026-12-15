@@ -261,9 +261,7 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		task_name = self._discharge_to_cleaning(bed.name)
 
 		cancel_housekeeping_task(task_name, reason="Patient readmitted.")
-		self.assertEqual(
-			"Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status")
-		)
+		self.assertEqual("Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
 		self.assertEqual(
 			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
@@ -276,9 +274,7 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		task_name = self._discharge_to_cleaning(bed.name)
 
 		skip_cleaning_to_ready(bed.name, reason="Emergency turnaround.")
-		self.assertEqual(
-			"Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status")
-		)
+		self.assertEqual("Cancelled", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
 		self.assertEqual(
 			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
