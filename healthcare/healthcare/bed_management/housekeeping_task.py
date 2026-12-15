@@ -306,25 +306,14 @@ def cancel_housekeeping_task(name: str, reason: str | None = None) -> str:
 	if reason:
 		task.exception_remarks = reason
 	_save_lifecycle_task(task)
-
-	if not _other_active_task_on_bed(task.service_unit):
-		from healthcare.healthcare.bed_management.operational_readiness import CLEANING
-
-		if (
-			frappe.db.get_value("Healthcare Service Unit", task.service_unit, "operational_readiness")
-			== CLEANING
-		):
-			mark_bed_ready_after_cleaning(
-				task.service_unit,
-				reason=reason or _("Housekeeping task cancelled."),
-			)
 	return task.name
 
 
 @frappe.whitelist()
 def skip_cleaning_to_ready(service_unit: str, reason: str | None = None) -> None:
 	service_unit = _assert_whitelisted_name(service_unit, label=_("Invalid bed."))
-	frappe.only_for(HOUSEKEEPING_ADMIN_ROLES)
+	if not user_may_pick_housekeeping_assignee():
+		frappe.throw(_("You cannot skip post-discharge cleaning."), frappe.PermissionError)
 	if not frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required"):
 		frappe.throw(_("Post-discharge cleaning is already disabled in Healthcare Settings."))
 
