@@ -1,6 +1,7 @@
 # Copyright (c) 2025, Tacten and contributors
 
 import frappe
+from frappe.permissions import add_user_permission
 from frappe.utils import now_datetime
 
 from healthcare.healthcare.api.bed_board import resolve_board_ward
@@ -240,3 +241,57 @@ class TestTransferApproval(HealthcareTestSuite):
 		self.assertEqual(
 			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed_a.name, "occupancy_status")
 		)
+
+	def test_pending_arrival_cancel_requires_destination_scope(self):
+		self._enable_arrival_confirmation_only()
+		bed_a = create_beds("_Test Xfer Cancel Scope A")[0]
+		bed_b = create_beds("_Test Xfer Cancel Scope B")[0]
+		for bed in (bed_a, bed_b):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+		self.assertNotEqual(resolve_board_ward(bed_a.name), resolve_board_ward(bed_b.name))
+
+		nurse = "_test_xfer_cancel_scope@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "Xfer",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.db.delete("User Permission", {"user": nurse})
+		add_user_permission(
+			"Healthcare Service Unit",
+			resolve_board_ward(bed_a.name),
+			nurse,
+			ignore_permissions=True,
+		)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_a.name, now_datetime())
+		ip_record.reload()
+
+		result = ip_record.transfer(bed_b.name, now_datetime(), leave_from=bed_a.name)
+		request_name = result["transfer_request"]
+		self.assertEqual(
+			STATUS_PENDING_ARRIVAL,
+			frappe.db.get_value("Inpatient Transfer Request", request_name, "status"),
+		)
+
+		frappe.set_user(nurse)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				cancel_transfer_request(request_name, "Should be denied")
+		finally:
+			frappe.set_user("Administrator")
+			frappe.db.delete("User Permission", {"user": nurse})
