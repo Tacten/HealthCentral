@@ -6,7 +6,7 @@ from __future__ import annotations
 import frappe
 from frappe import _
 from frappe.model.document import Document
-from frappe.utils import get_datetime, now_datetime
+from frappe.utils import cint, get_datetime, now_datetime
 
 from healthcare.healthcare.bed_management.bed_reservation import (
 	RESERVATION_ACTIVE,
@@ -151,7 +151,7 @@ def extend_bed_reservation(
 	name: str,
 	new_expected_admission: str,
 	reason: str | None = None,
-	overlap_override: bool | int = False,
+	overlap_override: bool | int | str = False,
 	overlap_override_reason: str | None = None,
 ) -> str:
 	if not isinstance(name, str):
@@ -183,7 +183,7 @@ def extend_bed_reservation(
 		get_datetime(reservation.reserved_from),
 		expires_on,
 		exclude_name=reservation.name,
-		overlap_override=bool(overlap_override),
+		overlap_override=bool(cint(overlap_override)),
 		overlap_override_reason=overlap_override_reason,
 	)
 	frappe.db.set_value(

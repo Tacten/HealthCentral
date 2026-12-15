@@ -200,6 +200,27 @@ class TestBedReservation(HealthcareTestSuite):
 			add_to_date(extended_admission, hours=4),
 		)
 
+	def test_extend_overlap_override_respects_zero_string(self):
+		bed = create_beds("_Test Reserve Extend Overlap Zero")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+
+		first = create_submitted_reservation(bed.name, patients[0], add_to_date(now_datetime(), hours=2))
+		create_submitted_reservation(bed.name, patients[1], add_to_date(now_datetime(), hours=30))
+		extended_admission = add_to_date(now_datetime(), hours=28)
+
+		with self.assertRaises(frappe.ValidationError):
+			extend_bed_reservation(
+				first.name,
+				extended_admission,
+				reason="String zero must not enable override",
+				overlap_override="0",
+				overlap_override_reason="Should be ignored",
+			)
+
 
 def new_reservation_doc(service_unit, patient, expected_admission):
 	return frappe.get_doc(
