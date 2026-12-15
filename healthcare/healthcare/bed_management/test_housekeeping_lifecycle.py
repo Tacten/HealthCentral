@@ -176,3 +176,28 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 				"Patient", "read", frappe.db.get_value("Inpatient Record", ip_name, "patient")
 			)
 		)
+
+	def test_housekeeper_cannot_verify_own_cleaning(self):
+		bed = create_beds("_Test HK Self Verify")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		frappe.set_user(HOUSEKEEPER)
+		assign_housekeeping_task(task_name)
+		start_housekeeping_cleaning(task_name)
+		complete_housekeeping_cleaning(task_name)
+		with self.assertRaises(frappe.PermissionError):
+			verify_housekeeping_task(task_name)
+		frappe.set_user("Administrator")
+
+	def test_direct_housekeeping_task_create_blocked(self):
+		bed = create_beds("_Test HK Direct Create")[0]
+		with self.assertRaises(frappe.ValidationError):
+			frappe.get_doc(
+				{
+					"doctype": "Bed Housekeeping Task",
+					"service_unit": bed.name,
+					"status": "Open",
+				}
+			).insert()

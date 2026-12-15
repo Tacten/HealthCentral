@@ -15,6 +15,14 @@ from healthcare.healthcare.bed_management.housekeeping_task import (
 
 
 class BedHousekeepingTask(Document):
+	def before_insert(self):
+		if frappe.flags.in_import or getattr(self.flags, "via_housekeeping_lifecycle", False):
+			return
+		frappe.throw(
+			_("Housekeeping tasks are created by the discharge workflow, not manually."),
+			title=_("Manual Create Not Allowed"),
+		)
+
 	def validate(self):
 		previous = self.get_doc_before_save()
 		if previous and previous.status == "Completed" and self.status != "Completed":

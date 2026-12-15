@@ -79,6 +79,7 @@ def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | N
 			"due_by": task_due_by(requested_on),
 		}
 	)
+	task.flags.via_housekeeping_lifecycle = True
 	task.insert(ignore_permissions=True)
 	return task.name
 
