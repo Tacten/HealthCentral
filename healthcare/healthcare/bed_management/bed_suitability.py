@@ -18,6 +18,11 @@ RULE_CARE_LEVEL = "care_level"
 
 ISOLATION_RANK = {"None": 0, "Contact": 1, "Droplet": 2, "Airborne": 3}
 
+ENFORCEMENT_WARN = "Warn"
+ENFORCEMENT_HARD_BLOCK = "Hard Block"
+
+CATALOGUE_CACHE_KEY = "bed_suitability_rule_catalogue"
+
 
 class BedSuitabilityWarning(frappe.ValidationError):
 	pass
@@ -34,18 +39,92 @@ def user_may_override_bed_suitability() -> bool:
 	return bool(set(frappe.get_roles()).intersection(SUITABILITY_OVERRIDE_ROLES))
 
 
-def _settings() -> frappe._dict:
-	return frappe.get_cached_doc("Healthcare Settings")
+def clear_suitability_rule_cache(_doc=None, _method=None) -> None:
+	frappe.cache.delete_value(CATALOGUE_CACHE_KEY)
 
 
-def _hard_block_enabled(rule: str) -> bool:
+def _load_catalogue_for_company(company: str) -> dict[str, frappe._dict]:
+	if not company or not frappe.db.table_exists("tabBed Suitability Rule"):
+		return {}
+	rows = frappe.get_all(
+		"Bed Suitability Rule",
+		filters={"company": company},
+		fields=["rule_type", "enabled", "enforcement_mode"],
+	)
+	return {row.rule_type: row for row in rows}
+
+
+def get_rule_catalogue(company: str | None) -> dict[str, frappe._dict]:
+	company = company or frappe.defaults.get_global_default("company")
+	if not company:
+		return {}
+
+	cache = frappe.cache.get_value(CATALOGUE_CACHE_KEY) or {}
+	if company not in cache:
+		catalogue = _load_catalogue_for_company(company)
+		cache[company] = catalogue
+		frappe.cache.set_value(CATALOGUE_CACHE_KEY, cache)
+	return cache[company]
+
+
+def seed_default_suitability_rules(
+	company: str, *, hard_by_rule: dict[str, bool] | None = None
+) -> None:
+	hard_by_rule = hard_by_rule or {}
+	for rule_type in (RULE_GENDER, RULE_ISOLATION, RULE_CARE_LEVEL):
+		if frappe.db.exists("Bed Suitability Rule", {"company": company, "rule_type": rule_type}):
+			continue
+		frappe.get_doc(
+			{
+				"doctype": "Bed Suitability Rule",
+				"company": company,
+				"rule_type": rule_type,
+				"enabled": 1,
+				"enforcement_mode": ENFORCEMENT_HARD_BLOCK
+				if hard_by_rule.get(rule_type)
+				else ENFORCEMENT_WARN,
+			}
+		).insert(ignore_permissions=True)
+	clear_suitability_rule_cache()
+
+
+def _legacy_hard_block_enabled(rule: str) -> bool:
 	fieldmap = {
 		RULE_GENDER: "bed_suitability_hard_block_gender",
 		RULE_ISOLATION: "bed_suitability_hard_block_isolation",
 		RULE_CARE_LEVEL: "bed_suitability_hard_block_care_level",
 	}
 	fieldname = fieldmap.get(rule)
-	return fieldname and bool(_settings().get(fieldname))
+	if not fieldname:
+		return False
+	return bool(frappe.db.get_single_value("Healthcare Settings", fieldname))
+
+
+def _rule_is_enabled(rule: str, company: str | None) -> bool:
+	catalogue = get_rule_catalogue(company)
+	row = catalogue.get(rule)
+	if row is not None:
+		return bool(row.enabled)
+	if catalogue:
+		return False
+	return True
+
+
+def _hard_block_enabled(rule: str, company: str | None) -> bool:
+	catalogue = get_rule_catalogue(company)
+	row = catalogue.get(rule)
+	if row is not None:
+		return bool(row.enabled) and row.enforcement_mode == ENFORCEMENT_HARD_BLOCK
+	if frappe.db.count("Bed Suitability Rule"):
+		return False
+	return _legacy_hard_block_enabled(rule)
+
+
+def _allocation_company(inpatient_record, service_unit: str) -> str | None:
+	company = getattr(inpatient_record, "company", None)
+	if company:
+		return company
+	return frappe.db.get_value("Healthcare Service Unit", service_unit, "company")
 
 
 def patient_gender_label(inpatient_record) -> str | None:
@@ -90,17 +169,23 @@ def evaluate_bed_suitability(inpatient_record, service_unit: str) -> list[Suitab
 		return []
 
 	findings: list[SuitabilityFinding] = []
+	company = _allocation_company(inpatient_record, service_unit)
 
 	gender_need = patient_gender_label(inpatient_record)
 	bed_gender = bed.gender_suitability or "Any"
-	if bed_gender != "Any" and gender_need and bed_gender != gender_need:
+	if (
+		_rule_is_enabled(RULE_GENDER, company)
+		and bed_gender != "Any"
+		and gender_need
+		and bed_gender != gender_need
+	):
 		findings.append(
 			SuitabilityFinding(
 				rule=RULE_GENDER,
 				message=_("Bed {0} is restricted to {1} patients; this patient is {2}.").format(
 					frappe.bold(service_unit), bed_gender, gender_need
 				),
-				hard_block=_hard_block_enabled(RULE_GENDER),
+				hard_block=_hard_block_enabled(RULE_GENDER, company),
 			)
 		)
 
@@ -108,27 +193,31 @@ def evaluate_bed_suitability(inpatient_record, service_unit: str) -> list[Suitab
 	bed_isolation = (bed.isolation_level or "None").strip()
 	need_rank = ISOLATION_RANK.get(required_isolation, 0)
 	bed_rank = ISOLATION_RANK.get(bed_isolation, 0)
-	if need_rank > bed_rank:
+	if _rule_is_enabled(RULE_ISOLATION, company) and need_rank > bed_rank:
 		findings.append(
 			SuitabilityFinding(
 				rule=RULE_ISOLATION,
 				message=_(
 					"Patient isolation precaution ({0}) exceeds bed isolation capability ({1}) for {2}."
 				).format(required_isolation, bed_isolation, frappe.bold(service_unit)),
-				hard_block=_hard_block_enabled(RULE_ISOLATION),
+				hard_block=_hard_block_enabled(RULE_ISOLATION, company),
 			)
 		)
 
 	expected_category = _expected_bed_category(inpatient_record)
 	bed_category = bed.bed_category or "General"
-	if expected_category and bed_category != expected_category:
+	if (
+		_rule_is_enabled(RULE_CARE_LEVEL, company)
+		and expected_category
+		and bed_category != expected_category
+	):
 		findings.append(
 			SuitabilityFinding(
 				rule=RULE_CARE_LEVEL,
 				message=_("Admission expects a {0} bed; {1} is categorised as {2}.").format(
 					expected_category, frappe.bold(service_unit), bed_category
 				),
-				hard_block=_hard_block_enabled(RULE_CARE_LEVEL),
+				hard_block=_hard_block_enabled(RULE_CARE_LEVEL, company),
 			)
 		)
 

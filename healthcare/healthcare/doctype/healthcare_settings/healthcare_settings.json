@@ -368,25 +368,15 @@
    "label": "Restrict Allocatable Beds to Vacant Only"
   },
   {
-   "default": "0",
-   "description": "When enabled, gender suitability mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_gender",
-   "fieldtype": "Check",
-   "label": "Hard Block Gender Suitability Mismatches"
+   "fieldname": "bed_suitability_rules_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Suitability Rules"
   },
   {
-   "default": "0",
-   "description": "When enabled, isolation suitability mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_isolation",
-   "fieldtype": "Check",
-   "label": "Hard Block Isolation Suitability Mismatches"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, care level or bed category mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_care_level",
-   "fieldtype": "Check",
-   "label": "Hard Block Care Level Suitability Mismatches"
+   "fieldname": "bed_suitability_rules_html",
+   "fieldtype": "HTML",
+   "label": "Rule Catalogue",
+   "options": "<p class=\"text-muted\">Configure per-rule warn vs hard-block behaviour in <a href=\"/app/bed-suitability-rule\">Bed Suitability Rule</a>. Rules are read on each admit or transfer submit (not while a form stays open).</p>"
   },
   {
    "fieldname": "column_break_bed_mgmt",
