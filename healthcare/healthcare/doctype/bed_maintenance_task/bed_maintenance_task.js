@@ -100,7 +100,10 @@ frappe.ui.form.on("Bed Maintenance Task", {
 			);
 		}
 
-		if (frm.doc.status === "Pending Return to Service" && user_may_confirm_return_to_service()) {
+		if (
+			frm.doc.status === "Pending Return to Service" &&
+			user_may_confirm_return_to_service()
+		) {
 			frm.add_custom_button(__("Confirm Return to Service"), () =>
 				call_maintenance("confirm_return_to_service", frm),
 			);
