@@ -6,7 +6,9 @@ from healthcare.healthcare.bed_management.bed_suitability import (
 	ENFORCEMENT_HARD_BLOCK,
 	ENFORCEMENT_WARN,
 	RULE_GENDER,
+	RULE_ISOLATION,
 	BedSuitabilityWarning,
+	_hard_block_enabled,
 	clear_suitability_rule_cache,
 	enforce_bed_suitability,
 	evaluate_bed_suitability,
@@ -179,3 +181,50 @@ class TestBedSuitability(HealthcareTestSuite):
 		self.assertTrue(any(f.rule == RULE_GENDER for f in findings))
 		with self.assertRaises(BedSuitabilityWarning):
 			enforce_bed_suitability(ip_record, bed.name, action="Admit")
+
+	def test_deleted_rule_type_still_evaluates_as_warn(self):
+		"""Deleting a catalogue row must not silently disable that check."""
+		company = _company()
+		name = frappe.db.get_value(
+			"Bed Suitability Rule", {"company": company, "rule_type": RULE_ISOLATION}, "name"
+		)
+		frappe.delete_doc("Bed Suitability Rule", name, force=True, ignore_permissions=True)
+		clear_suitability_rule_cache()
+
+		bed = create_beds("_Test Isolation Partial")[0]
+		bed.isolation_level = "None"
+		bed.save(ignore_permissions=True)
+
+		ip_record = create_inpatient(frappe.get_all("Patient", pluck="name")[0])
+		ip_record.required_isolation_level = "Airborne"
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+
+		findings = evaluate_bed_suitability(ip_record, bed.name)
+		isolation = next(f for f in findings if f.rule == RULE_ISOLATION)
+		self.assertFalse(isolation.hard_block)
+		with self.assertRaises(BedSuitabilityWarning):
+			enforce_bed_suitability(ip_record, bed.name, action="Admit", findings=findings)
+
+	def test_hard_block_is_company_scoped(self):
+		company_a = _company()
+		_set_rule_enforcement(RULE_GENDER, ENFORCEMENT_HARD_BLOCK)
+
+		company_b_name = "_Test Suitability Co B"
+		if not frappe.db.exists("Company", company_b_name):
+			frappe.get_doc(
+				{
+					"doctype": "Company",
+					"company_name": company_b_name,
+					"abbr": "TSB",
+					"default_currency": "INR",
+					"country": "India",
+				}
+			).insert(ignore_permissions=True)
+
+		frappe.db.delete("Bed Suitability Rule", {"company": company_b_name})
+		clear_suitability_rule_cache()
+		seed_default_suitability_rules(company_b_name, hard_by_rule={RULE_GENDER: False})
+
+		self.assertTrue(_hard_block_enabled(RULE_GENDER, company_a))
+		self.assertFalse(_hard_block_enabled(RULE_GENDER, company_b_name))

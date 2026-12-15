@@ -140,7 +140,10 @@ doc_events = {
 		"validate": "healthcare.healthcare.utils.manage_invoice_validate",
 	},
 	"Company": {
-		"after_insert": "healthcare.healthcare.utils.create_healthcare_service_unit_tree_root",
+		"after_insert": [
+			"healthcare.healthcare.utils.create_healthcare_service_unit_tree_root",
+			"healthcare.healthcare.bed_management.bed_suitability.seed_suitability_rules_for_company",
+		],
 		"on_trash": "healthcare.healthcare.utils.company_on_trash",
 	},
 	"Patient": {"after_insert": "healthcare.regional.india.abdm.utils.set_consent_attachment_details"},

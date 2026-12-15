@@ -18,3 +18,11 @@ class BedSuitabilityRule(Document):
 					),
 					title=_("Duplicate Rule"),
 				)
+
+
+def on_doctype_update():
+	frappe.db.add_unique(
+		"Bed Suitability Rule",
+		["company", "rule_type"],
+		constraint_name="unique_bed_suitability_rule_company_type",
+	)

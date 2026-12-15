@@ -55,7 +55,7 @@
    "label": "Notes"
   },
   {
-   "default": "Rule changes apply on the next admit or transfer submit. Open inpatient forms keep prior behaviour until resubmitted.",
+   "default": "Rule changes apply on the next admit or transfer submit. Open inpatient forms keep prior behaviour until resubmitted. Disable a check with Enabled=0; deleting a row does not turn that check off (defaults remain warn). Hard Block cannot be overridden.",
    "fieldname": "description",
    "fieldtype": "Small Text",
    "label": "Description",
@@ -117,6 +117,5 @@
  "sort_field": "modified",
  "sort_order": "DESC",
  "states": [],
- "track_changes": 1,
- "unique_together": "company, rule_type"
+ "track_changes": 1
 }

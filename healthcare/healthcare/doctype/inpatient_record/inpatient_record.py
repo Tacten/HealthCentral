@@ -718,6 +718,7 @@ def transfer_patient(
 		service_unit,
 		action=allocation_action,
 		suitability_override_reason=suitability_override_reason,
+		findings=findings,
 	)
 
 	if not txred:
