@@ -26,6 +26,7 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 class TestBedReservation(HealthcareTestSuite):
 	def setUp(self):
+		super().setUp()
 		frappe.db.set_single_value("Healthcare Settings", "bed_reservation_enabled", 1)
 		frappe.db.set_single_value("Healthcare Settings", "bed_reservation_grace_hours", 4)
 

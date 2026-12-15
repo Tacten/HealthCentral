@@ -306,6 +306,18 @@ def cancel_housekeeping_task(name: str, reason: str | None = None) -> str:
 	if reason:
 		task.exception_remarks = reason
 	_save_lifecycle_task(task)
+
+	if not _other_active_task_on_bed(task.service_unit):
+		from healthcare.healthcare.bed_management.operational_readiness import CLEANING
+
+		if (
+			frappe.db.get_value("Healthcare Service Unit", task.service_unit, "operational_readiness")
+			== CLEANING
+		):
+			mark_bed_ready_after_cleaning(
+				task.service_unit,
+				reason=reason or _("Housekeeping task cancelled."),
+			)
 	return task.name
 
 
