@@ -39,3 +39,4 @@ healthcare.patches.v16_0.setup_observation_reference_types
 healthcare.patches.v16_0.backfill_observation_result_flag
 healthcare.patches.v16_0.restore_patient_encounter_insurance
 healthcare.patches.v16_0.init_bed_operational_readiness
+healthcare.patches.v16_0.migrate_bed_suitability_rules_catalogue
