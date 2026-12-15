@@ -4,7 +4,12 @@ const ACTIVE = ["Open", "In Progress", "Pending Return to Service"];
 const MAINTENANCE_ADMIN_ASSIGN_ROLES = new Set([
 	"Healthcare Administrator",
 	"System Manager",
+	"Nursing User",
 ]);
+
+function user_may_confirm_return_to_service() {
+	return frappe.user_roles.some(role => MAINTENANCE_ADMIN_ASSIGN_ROLES.has(role));
+}
 
 function user_may_assign_maintenance_staff() {
 	return frappe.user_roles.some(role => MAINTENANCE_ADMIN_ASSIGN_ROLES.has(role));
@@ -95,7 +100,7 @@ frappe.ui.form.on("Bed Maintenance Task", {
 			);
 		}
 
-		if (frm.doc.status === "Pending Return to Service") {
+		if (frm.doc.status === "Pending Return to Service" && user_may_confirm_return_to_service()) {
 			frm.add_custom_button(__("Confirm Return to Service"), () =>
 				call_maintenance("confirm_return_to_service", frm),
 			);

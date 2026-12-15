@@ -258,6 +258,92 @@ class TestBedMaintenance(HealthcareTestSuite):
 		finally:
 			frappe.set_user("Administrator")
 
+	def test_maintenance_worker_cannot_confirm_return_to_service(self):
+		bed = create_beds("_Test Maint RTS Perm")[0]
+		task_name = start_bed_maintenance(bed.name, "Fixture repair")
+		user = "_test_maint_rts@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": user,
+					"first_name": "RTS",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Maintenance User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": user})
+			frappe.get_doc("User", user).add_roles("Maintenance User")
+
+		frappe.set_user(user)
+		try:
+			begin_maintenance_work(task_name)
+			complete_maintenance_work(task_name)
+			with self.assertRaises(frappe.PermissionError):
+				confirm_return_to_service(task_name)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_nursing_may_reassign_in_progress_maintenance(self):
+		bed = create_beds("_Test Maint Nursing Reassign")[0]
+		task_name = start_bed_maintenance(bed.name, "Panel repair")
+		worker = "_test_maint_reassign_ok@example.com"
+		if not frappe.db.exists("User", worker):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": worker,
+					"first_name": "Fix",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Maintenance User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": worker})
+			frappe.get_doc("User", worker).add_roles("Maintenance User")
+
+		frappe.set_user(worker)
+		begin_maintenance_work(task_name)
+		frappe.set_user("Administrator")
+
+		nurse = "_test_maint_nurse@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "Nurse",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.set_user(nurse)
+		try:
+			assign_maintenance_task(task_name, worker)
+		finally:
+			frappe.set_user("Administrator")
+
+		self.assertEqual(worker, frappe.db.get_value("Bed Maintenance Task", task_name, "assigned_to"))
+
+	def test_return_to_service_honors_vacant_only_setting(self):
+		frappe.db.set_single_value("Healthcare Settings", "bed_restrict_allocatable_to_vacant", 1)
+		bed = create_beds("_Test Maint Vacant RTS")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = start_bed_maintenance(bed.name, "Mattress replacement")
+		begin_maintenance_work(task_name)
+		complete_maintenance_work(task_name)
+		confirm_return_to_service(task_name)
+		self.assertEqual(
+			VACANT, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		frappe.db.set_single_value("Healthcare Settings", "bed_restrict_allocatable_to_vacant", 0)
+
 	def test_admit_rejects_maintenance_bed(self):
 		bed = create_beds("_Test Maint Admit")[0]
 		start_bed_maintenance(bed.name, "Fixture repair")

@@ -7,7 +7,7 @@ from frappe.utils import now_datetime
 
 from healthcare.healthcare.bed_management.bed_maintenance import (
 	MAINTENANCE_ACTIVE_STATUSES,
-	MAINTENANCE_ADMIN_ROLES,
+	MAINTENANCE_ASSIGN_ROLES,
 	assert_maintenance_transition,
 	user_may_assign_maintenance_task,
 )
@@ -56,7 +56,7 @@ class BedMaintenanceTask(Document):
 			)
 
 		if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
-			if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
+			if set(frappe.get_roles()).intersection(MAINTENANCE_ASSIGN_ROLES):
 				pass
 			else:
 				may_assign = user_may_assign_maintenance_task(self) or user_may_assign_maintenance_task(

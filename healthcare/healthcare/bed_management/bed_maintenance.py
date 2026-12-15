@@ -16,6 +16,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 
 MAINTENANCE_USER_ROLE = "Maintenance User"
 MAINTENANCE_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
+MAINTENANCE_ASSIGN_ROLES = MAINTENANCE_ADMIN_ROLES | frozenset({"Nursing User"})
 MAINTENANCE_WORK_ROLES = MAINTENANCE_ADMIN_ROLES | frozenset({MAINTENANCE_USER_ROLE})
 
 MAINTENANCE_ACTIVE_STATUSES = (
@@ -70,9 +71,13 @@ def assert_may_access_bed_for_maintenance_start(service_unit: str) -> None:
 
 
 def user_may_assign_maintenance_task(task) -> bool:
-	if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
+	if set(frappe.get_roles()).intersection(MAINTENANCE_ASSIGN_ROLES):
 		return True
 	return MAINTENANCE_USER_ROLE in frappe.get_roles() and task.status == "Open" and not task.assigned_to
+
+
+def user_may_confirm_return_to_service() -> bool:
+	return bool(set(frappe.get_roles()).intersection(MAINTENANCE_ASSIGN_ROLES))
 
 
 def assert_user_may_work_maintenance_task(task) -> None:
@@ -119,7 +124,45 @@ def mark_bed_returned_after_maintenance(service_unit: str, *, reason: str | None
 def _assert_whitelisted_name(value: object, *, label: str) -> str:
 	if not isinstance(value, str) or not value.strip():
 		frappe.throw(_(label))
-	return value
+	return value.strip()
+
+
+def lock_inpatient_bed_for_maintenance(service_unit: str) -> None:
+	name = _assert_whitelisted_name(service_unit, label=_("Invalid bed."))
+	bed = frappe.db.get_value(
+		"Healthcare Service Unit", name, ["name", "inpatient_occupancy"], as_dict=True, for_update=True
+	)
+	if not bed or not bed.inpatient_occupancy:
+		frappe.throw(
+			_("Service Unit {0} is not an inpatient bed.").format(frappe.bold(name)),
+			title=_("Invalid Bed"),
+		)
+
+
+def _load_maintenance_task_for_update(name: str):
+	frappe.db.get_value("Bed Maintenance Task", name, "name", for_update=True)
+	return frappe.get_doc("Bed Maintenance Task", name)
+
+
+def user_may_pick_maintenance_assignee() -> bool:
+	return bool(set(frappe.get_roles()).intersection(MAINTENANCE_ASSIGN_ROLES))
+
+
+def assert_maintenance_assignee(assignee: str) -> None:
+	if not isinstance(assignee, str) or not assignee.strip():
+		frappe.throw(_("Invalid assignee."))
+	assignee = assignee.strip()
+	if not frappe.db.exists("User", assignee):
+		frappe.throw(_("User {0} does not exist.").format(frappe.bold(assignee)))
+	if not frappe.db.get_value("User", assignee, "enabled"):
+		frappe.throw(_("User {0} is disabled.").format(frappe.bold(assignee)))
+	if MAINTENANCE_USER_ROLE not in frappe.get_roles(assignee):
+		frappe.throw(
+			_("Assign maintenance tasks only to users with the {0} role.").format(
+				frappe.bold(MAINTENANCE_USER_ROLE)
+			),
+			title=_("Invalid Assignee"),
+		)
 
 
 @frappe.whitelist()
@@ -132,7 +175,7 @@ def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str |
 	if not reason:
 		frappe.throw(_("A reason is required to start maintenance."), title=_("Reason Required"))
 
-	frappe.db.get_value("Healthcare Service Unit", service_unit, "name", for_update=True)
+	lock_inpatient_bed_for_maintenance(service_unit)
 	if bed_has_active_maintenance_task(service_unit):
 		frappe.throw(
 			_("This bed already has an active maintenance task."), title=_("Maintenance In Progress")
@@ -172,7 +215,7 @@ def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str |
 @frappe.whitelist()
 def begin_maintenance_work(name: str) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
-	task = frappe.get_doc("Bed Maintenance Task", name)
+	task = _load_maintenance_task_for_update(name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	assert_user_may_work_maintenance_task(task)
 	assert_maintenance_transition(task.status, "In Progress")
@@ -188,7 +231,7 @@ def begin_maintenance_work(name: str) -> str:
 @frappe.whitelist()
 def complete_maintenance_work(name: str) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
-	task = frappe.get_doc("Bed Maintenance Task", name)
+	task = _load_maintenance_task_for_update(name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	assert_user_may_work_maintenance_task(task)
 	assert_maintenance_transition(task.status, "Pending Return to Service")
@@ -202,13 +245,15 @@ def complete_maintenance_work(name: str) -> str:
 @frappe.whitelist()
 def confirm_return_to_service(name: str) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
-	locked_status = frappe.db.get_value("Bed Maintenance Task", name, "status", for_update=True)
-	if locked_status != "Pending Return to Service":
+	task = _load_maintenance_task_for_update(name)
+	if task.status != "Pending Return to Service":
 		frappe.throw(_("Return to service can only be confirmed after maintenance work is completed."))
-	task = frappe.get_doc("Bed Maintenance Task", name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
-	assert_user_may_work_maintenance_task(task)
+	if not user_may_confirm_return_to_service():
+		frappe.throw(_("You cannot confirm return to service."), frappe.PermissionError)
 	assert_maintenance_transition(task.status, "Completed")
+
+	lock_inpatient_bed_for_maintenance(task.service_unit)
 
 	other_active = frappe.db.exists(
 		"Bed Maintenance Task",
@@ -234,14 +279,29 @@ def confirm_return_to_service(name: str) -> str:
 @frappe.whitelist()
 def assign_maintenance_task(name: str, assigned_to: str | None = None) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid maintenance task."))
-	task = frappe.get_doc("Bed Maintenance Task", name)
+	task = _load_maintenance_task_for_update(name)
 	frappe.has_permission("Bed Maintenance Task", "write", task, throw=True)
 	if not user_may_assign_maintenance_task(task):
 		frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
 
-	assignee = assigned_to or frappe.session.user
-	if not frappe.db.exists("User", assignee):
-		frappe.throw(_("User {0} does not exist.").format(frappe.bold(assignee)))
+	lock_inpatient_bed_for_maintenance(task.service_unit)
+
+	if assigned_to is not None and not isinstance(assigned_to, str):
+		frappe.throw(_("Invalid assignee."))
+
+	if user_may_pick_maintenance_assignee():
+		assignee = (assigned_to or frappe.session.user).strip()
+		assert_maintenance_assignee(assignee)
+	elif task.status != "Open" or task.assigned_to:
+		frappe.throw(_("You can only assign open unassigned tasks to yourself."), frappe.PermissionError)
+	else:
+		if assigned_to and assigned_to.strip() != frappe.session.user:
+			frappe.throw(_("You can only assign this task to yourself."), frappe.PermissionError)
+		assignee = frappe.session.user
+		assert_maintenance_assignee(assignee)
+
+	if task.assigned_to and task.assigned_to != assignee and not user_may_pick_maintenance_assignee():
+		frappe.throw(_("This task is already assigned to another user."), frappe.ValidationError)
 
 	task.assigned_to = assignee
 	task.assigned_on = now_datetime()

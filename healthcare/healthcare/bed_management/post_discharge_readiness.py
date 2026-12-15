@@ -89,7 +89,7 @@ def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | N
 	return task.name
 
 
-def mark_bed_ready_after_cleaning(service_unit: str) -> None:
+def mark_bed_ready_after_cleaning(service_unit: str, *, reason: str | None = None) -> None:
 	from_state = (
 		frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
 	)
@@ -101,7 +101,7 @@ def mark_bed_ready_after_cleaning(service_unit: str) -> None:
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	doc.operational_readiness = to_state
 	doc.flags.via_operational_readiness_transition = True
-	doc.flags.transition_reason = _("Post-discharge cleaning completed.")
+	doc.flags.transition_reason = reason or _("Post-discharge cleaning completed.")
 	doc.save(ignore_permissions=True)
 
 
