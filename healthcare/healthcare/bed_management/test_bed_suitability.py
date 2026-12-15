@@ -41,9 +41,7 @@ def _ensure_catalogue(**hard_by_rule: bool) -> None:
 
 def _set_rule_enforcement(rule_type: str, enforcement_mode: str, *, enabled: int = 1) -> None:
 	company = _company()
-	name = frappe.db.get_value(
-		"Bed Suitability Rule", {"company": company, "rule_type": rule_type}, "name"
-	)
+	name = frappe.db.get_value("Bed Suitability Rule", {"company": company, "rule_type": rule_type}, "name")
 	if not name:
 		_ensure_catalogue()
 		name = frappe.db.get_value(

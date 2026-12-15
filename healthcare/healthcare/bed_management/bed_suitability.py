@@ -67,9 +67,7 @@ def get_rule_catalogue(company: str | None) -> dict[str, frappe._dict]:
 	return cache[company]
 
 
-def seed_default_suitability_rules(
-	company: str, *, hard_by_rule: dict[str, bool] | None = None
-) -> None:
+def seed_default_suitability_rules(company: str, *, hard_by_rule: dict[str, bool] | None = None) -> None:
 	hard_by_rule = hard_by_rule or {}
 	for rule_type in (RULE_GENDER, RULE_ISOLATION, RULE_CARE_LEVEL):
 		if frappe.db.exists("Bed Suitability Rule", {"company": company, "rule_type": rule_type}):
@@ -206,11 +204,7 @@ def evaluate_bed_suitability(inpatient_record, service_unit: str) -> list[Suitab
 
 	expected_category = _expected_bed_category(inpatient_record)
 	bed_category = bed.bed_category or "General"
-	if (
-		_rule_is_enabled(RULE_CARE_LEVEL, company)
-		and expected_category
-		and bed_category != expected_category
-	):
+	if _rule_is_enabled(RULE_CARE_LEVEL, company) and expected_category and bed_category != expected_category:
 		findings.append(
 			SuitabilityFinding(
 				rule=RULE_CARE_LEVEL,
