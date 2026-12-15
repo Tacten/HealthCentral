@@ -86,17 +86,26 @@ def assert_transfer_reason(transfer_reason: str | None) -> None:
 		frappe.throw(_("Transfer reason is required."), title=_("Reason Required"))
 
 
-def user_may_act_on_destination(destination_bed: str, patient: str) -> bool:
-	del patient  # destination ward access does not require the patient to occupy it yet
+def _user_may_act_on_transfer_bed(bed: str) -> bool:
 	if set(frappe.get_roles()).intersection(TRANSFER_ADMIN_ROLES):
 		return True
 	if "Nursing User" not in frappe.get_roles():
 		return False
-	ward = resolve_board_ward(destination_bed)
+	ward = resolve_board_ward(bed)
 	scope = WardScope()
 	if not scope.restricted():
 		return True
 	return scope.may_view_ward(ward)
+
+
+def user_may_act_on_destination(destination_bed: str, patient: str) -> bool:
+	del patient  # destination ward access does not require the patient to occupy it yet
+	return _user_may_act_on_transfer_bed(destination_bed)
+
+
+def user_may_act_on_source(source_bed: str, patient: str) -> bool:
+	del patient
+	return _user_may_act_on_transfer_bed(source_bed)
 
 
 def process_patient_transfer(
@@ -262,7 +271,7 @@ def cancel_transfer_request(name: str, cancellation_reason: str | None = None) -
 	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	request = frappe.get_doc("Inpatient Transfer Request", name)
 	if request.status in (STATUS_PENDING_APPROVAL, STATUS_PENDING_ARRIVAL):
-		if not _user_may_cancel_pending_approval(request):
+		if not _user_may_cancel_pending_transfer(request):
 			frappe.throw(_("You cannot cancel this transfer request."), frappe.PermissionError)
 		_lock_request_status(name, request.status)
 	else:
@@ -277,12 +286,12 @@ def cancel_transfer_request(name: str, cancellation_reason: str | None = None) -
 	frappe.db.set_value("Inpatient Transfer Request", name, updates)
 
 
-def _user_may_cancel_pending_approval(request) -> bool:
+def _user_may_cancel_pending_transfer(request) -> bool:
 	if request.requested_by == frappe.session.user:
 		return True
-	if set(frappe.get_roles()).intersection(TRANSFER_ADMIN_ROLES):
+	if user_may_act_on_destination(request.to_service_unit, request.patient):
 		return True
-	return user_may_act_on_destination(request.to_service_unit, request.patient)
+	return user_may_act_on_source(request.from_service_unit, request.patient)
 
 
 def confirm_transfer_arrival(name: str, check_in: str | None = None) -> None:
