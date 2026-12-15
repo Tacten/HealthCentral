@@ -66,7 +66,7 @@ def user_may_assign_housekeeping_task(task) -> bool:
 
 
 def user_may_verify_housekeeping_task() -> bool:
-	return bool(set(frappe.get_roles()).intersection(HOUSEKEEPING_ADMIN_ROLES | {HOUSEKEEPING_ROLE}))
+	return bool(set(frappe.get_roles()).intersection(HOUSEKEEPING_ASSIGN_ROLES))
 
 
 def assert_user_may_work_task(task) -> None:
