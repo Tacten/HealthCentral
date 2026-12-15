@@ -109,6 +109,29 @@ frappe.ui.form.on("Bed Housekeeping Task", {
 			});
 		}
 
+		if (user_may_assign_housekeeping_staff() && ACTIVE.includes(frm.doc.status)) {
+			frm.add_custom_button(
+				__("Cancel Task"),
+				() => {
+					frappe.prompt(
+						[
+							{
+								fieldname: "reason",
+								label: __("Cancellation Reason"),
+								fieldtype: "Small Text",
+							},
+						],
+						values =>
+							call_lifecycle("cancel_housekeeping_task", frm, {
+								reason: values.reason,
+							}),
+						__("Cancel Housekeeping Task"),
+					);
+				},
+				__("Actions"),
+			);
+		}
+
 		if (frm.doc.status === "Pending Verification") {
 			frm.add_custom_button(__("Verify Bed Ready"), () =>
 				call_lifecycle("verify_housekeeping_task", frm),
