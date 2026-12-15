@@ -2,7 +2,7 @@
 
 This document records decisions from requirements grooming for HealthCentral v16 Bed Management. It supplements the Level 2 PRD (`Bed management.docx`). It does not replace or change that document.
 
-**Status:** Agreed in grooming sessions (Rounds 1–3). **Superseded for open questions** by [functional-specification-consolidated.md](./functional-specification-consolidated.md) §16 (v1.0 BA-final). FHIR mapping: [ADR 0002](../adr/0002-bed-management-fhir-mapping.md) (U-11). Pending with Atul only: U-13.  
+**Status:** Agreed in grooming sessions (Rounds 1–3). **Superseded for open questions** by [functional-specification-consolidated.md](./functional-specification-consolidated.md) §16 (v1.0 BA-final). Tracker: [GitHub Issues](../../docs/agents/issue-tracker.md) (U-13).  
 **Audience:** Product and development.  
 **Code baseline reviewed:** `health-central-v16` branch, Healthcare module inpatient and service unit workflows.
 
@@ -162,10 +162,6 @@ Note: Patient physically present at bed is derived from Inpatient Occupancy; it 
 ## Remaining open items
 
 **Final in functional spec v1.0 (§16):** U-01–U-12 (including **BED-166**, **Phase 2 transport**, and **FHIR mapping** per U-11 / ADR 0002).
-
-**Pending discussion with Atul:**
-
-1. **U-13:** Issue tracker Plane vs GitHub — no ticket publish until decided.
 
 **Documentation hygiene (unchanged Level 2 Word):** duplicate Section 5.17, section numbering typos.
 
