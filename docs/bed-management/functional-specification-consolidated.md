@@ -3,8 +3,8 @@
 **Document type:** Level 4 functional specification (consolidated).  
 **Platform:** Frappe Framework / ERPNext v16, Healthcare — Inpatient Management.  
 **Branch baseline:** `health-central-v16`.  
-**Status:** **Version 1.0** — functional decisions finalized (BA). **Pending discussion with Atul only:** U-13 (issue tracker). FHIR mapping (**U-11**) — [ADR 0002](../adr/0002-bed-management-fhir-mapping.md).  
-**Issue tracker:** Not selected until U-13 is resolved (Plane vs GitHub with Atul).
+**Status:** **Version 1.0** — functional decisions finalized (BA). FHIR mapping (**U-11**) — [ADR 0002](../adr/0002-bed-management-fhir-mapping.md).  
+**Issue tracker:** **GitHub Issues** on `Tacten/HealthCentral` — see `docs/agents/issue-tracker.md` and delivery epic [#328](https://github.com/Tacten/HealthCentral/issues/328).
 
 ## 1. Purpose and scope
 
@@ -14,13 +14,13 @@ This specification defines Bed Management behaviour for HealthCentral v16 across
 - Incorporates Level 3 functional detail and acceptance themes (**BM-US-001–072**) where validated.
 - Locks in **agreed grooming decisions** (see [requirements-refinement-addendum.md](./requirements-refinement-addendum.md) and [ADR 0001](../adr/0001-bed-management-dual-layer-status.md)).
 - Distinguishes **existing** product behaviour from **enhancements** and **new** capabilities.
-- Records **pending discussion** only where noted (U-13); all other grooming and open-question outcomes are **final** in §16.
+- All grooming and open-question outcomes are **final** in §16.
 
 Original Level 2 and Level 3 Word documents are **unchanged**. This file is the new consolidated baseline for review.
 
 ### 1.1 Out of scope for this document
 
-- Development tickets or sprint planning (use `/to-tickets` after U-13 issue-tracker selection).
+- Development tickets or sprint planning (use `/to-tickets`; tracker: GitHub Issues).
 - Live FHIR/Medplum synchronisation (design gate only; see §15).
 - **BED-140** advanced predictive forecasting and **BED-150** advanced overdue escalation (remain **Future** per Level 2 unless Product promotes them).
 - Frappe Studio application UX (backend must remain authoritative; Studio is a future presentation layer per **BR-14**).
@@ -38,6 +38,7 @@ Original Level 2 and Level 3 Word documents are **unchanged**. This file is the 
 | [ADR 0001](../adr/0001-bed-management-dual-layer-status.md) | Dual-layer status architecture |
 | [ADR 0002](../adr/0002-bed-management-fhir-mapping.md) | FHIR resource mapping (U-11) |
 | [traceability-register.md](./traceability-register.md) | Master traceability (U-12) |
+| [docs/agents/issue-tracker.md](../agents/issue-tracker.md) | GitHub Issues workflow (U-13) |
 | HealthCentral codebase | As-is validation |
 
 **Precedence when sources conflict:**
@@ -560,9 +561,9 @@ Authoritative behaviour stays in Frappe documents and APIs. FHIR describes how b
 
 ## 16. Decisions register (v1.0)
 
-**Functional decisions U-01–U-12 are final** (BA), except **U-13**. Technical feasibility and implementation detail are handled during delivery; they do not reopen these outcomes.
+**Functional decisions U-01–U-12 are final** (BA). Technical feasibility and implementation detail are handled during delivery; they do not reopen these outcomes.
 
-### 16.1 Finalized functional decisions (U-01–U-12, except U-13)
+### 16.1 Finalized functional decisions (U-01–U-12)
 
 | ID | Status | Decision summary |
 | --- | --- | --- |
@@ -578,34 +579,29 @@ Authoritative behaviour stays in Frappe documents and APIs. FHIR describes how b
 | **U-10** | **Final** | **L2 verification:** BED-054–063 define bed board capabilities and BED-067 backend reuse; they do **not** require Inpatient workspace **navigation** or nursing **ward-default landing** (BM-US-072). **BED-166 (New):** *The system shall provide an Inpatient workspace entry point to the Bed Board and a ward-scoped default view for users with ward assignments.* Traceability: **BM-US-072**. Not assigned only to fill numbering gap. |
 | **U-11** | **Final** | Workflows **independent of FHIR**; data model **FHIR-compatible**. **Location** (bed/ward hierarchy); **Encounter.location** periods (allocation/movement); **Task** (cleaning/maintenance); **Location.operationalStatus** where standard codes fit; **internal codes + extensions** for Reserved, Held for return, Ready for allocation. **ADR 0002**. No live Medplum sync v1–v2. |
 | **U-12** | **Final** | Master traceability register maintained — see [traceability-register.md](./traceability-register.md); FLAG-DEFECT L3 AC; include BED-166–169, BM-US-071/072 |
+| **U-13** | **Final** | **GitHub Issues** on `Tacten/HealthCentral`; agent config in `docs/agents/` and root `AGENTS.md`; Bed Management epic [#328](https://github.com/Tacten/HealthCentral/issues/328) |
 
-### 16.2 Pending discussion (Atul)
-
-| ID | Status | Next step |
-| --- | --- | --- |
-| **U-13** | **Pending** | Confirm **Plane vs GitHub Issues** with **Atul**. Do not publish tickets until chosen. Run `/setup-matt-pocock-skills` after tracker decision. |
-
-### 16.3 Reservation behaviour (U-03 detail)
+### 16.2 Reservation behaviour (U-03 detail)
 
 - Reservations supported when bed reservation feature is enabled in Healthcare Settings.
 - **Expiry:** expected admission datetime + **grace hours** (default 4).
 - **Auto-release:** only when no active admission or valid allocation is linked.
 - **Manual extension** and **overlap override:** permission-controlled with reason and audit.
 
-### 16.4 Transfer behaviour (U-04 detail)
+### 16.3 Transfer behaviour (U-04 detail)
 
 - `transfer_approval_mode`: Off | Selected Wards | All Inter-Ward.
 - **Approval** accepts or rejects request; does not change occupancy.
 - **Arrival confirmation** (when enabled): destination ward **Nursing User** with transfer-complete permission; destination bed revalidated atomically on completion.
 
-### 16.5 Cross-ward access (U-05 detail)
+### 16.4 Cross-ward access (U-05 detail)
 
 - Extend `WardScope` pattern to bed board, Inpatient Record, lists, search, reports, APIs (BED-167–169, BM-US-071).
 - **Bed Management administrator permission:** hospital-wide bed operations visibility/configuration; does not override patient privacy rules.
 - Physicians are **not** masked by nursing ward rules; they use existing Patient/Inpatient permissions.
 - No emergency break-glass in v1.
 
-### 16.6 Requirement BED-166 (U-10)
+### 16.5 Requirement BED-166 (U-10)
 
 | Field | Value |
 | --- | --- |
@@ -616,7 +612,7 @@ Authoritative behaviour stays in Frappe documents and APIs. FHIR describes how b
 | Wording | Inpatient workspace Bed Board entry point and ward-scoped default view for assigned users |
 | Rationale | Level 2 requires consolidated bed board (BED-054+) but does not specify workspace discoverability or nursing default ward context |
 
-### 16.7 FHIR mapping detail (U-11)
+### 16.6 FHIR mapping detail (U-11)
 
 See §15 and [ADR 0002](../adr/0002-bed-management-fhir-mapping.md). Extension canonical URLs and StructureDefinition bindings are defined during implementation.
 
@@ -719,3 +715,4 @@ These seams are recorded in functional spec v1.0 for test planning. Confirm agai
 | **1.0** | 2026-12-11 | BA-final functional baseline: U-01–U-10, U-12 final; transition matrix; BED-166; U-11/U-13 pending with Atul |
 | **1.0.1** | 2026-12-11 | Remove cross-team approval framing; record U-01–U-12 (except U-11) as final |
 | **1.0.2** | 2026-12-11 | U-11 final: FHIR mapping rules; ADR 0002; workflows independent of FHIR |
+| **1.0.3** | 2026-12-11 | U-13 final: GitHub Issues; `docs/agents/` + AGENTS.md |
