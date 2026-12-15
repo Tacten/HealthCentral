@@ -52,6 +52,10 @@ class BedHousekeepingTask(Document):
 			elif not may_assign:
 				frappe.throw(_("You cannot assign housekeeping tasks."), frappe.PermissionError)
 
+			if self.assigned_to and self.status == "Open":
+				self.status = "Assigned"
+				self.assigned_on = self.assigned_on or now_datetime()
+
 		assert_housekeeping_transition(previous.status if previous else None, self.status)
 
 		if not self.requested_on:
