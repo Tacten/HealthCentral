@@ -46,6 +46,12 @@ def refresh_task_overdue(task) -> None:
 	task.is_overdue = 1 if get_datetime(task.due_by) < now_datetime() else 0
 
 
+def _assert_whitelisted_name(value: object, *, label: str) -> str:
+	if not isinstance(value, str) or not value.strip():
+		frappe.throw(_(label))
+	return value.strip()
+
+
 def assert_housekeeping_transition(previous_status: str | None, new_status: str) -> None:
 	if not previous_status or previous_status == new_status:
 		return
@@ -136,6 +142,7 @@ def refresh_housekeeping_overdue_for_desk() -> int:
 
 @frappe.whitelist()
 def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
 	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	if not user_may_assign_housekeeping_task(task):
@@ -155,6 +162,7 @@ def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 
 @frappe.whitelist()
 def start_housekeeping_cleaning(name: str) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
 	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	assert_user_may_work_task(task)
@@ -169,6 +177,7 @@ def start_housekeeping_cleaning(name: str) -> str:
 
 @frappe.whitelist()
 def complete_housekeeping_cleaning(name: str, exception_remarks: str | None = None) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
 	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	assert_user_may_work_task(task)
@@ -184,6 +193,7 @@ def complete_housekeeping_cleaning(name: str, exception_remarks: str | None = No
 
 @frappe.whitelist()
 def verify_housekeeping_task(name: str) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
 	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	if not user_may_verify_housekeeping_task():
@@ -205,6 +215,7 @@ def verify_housekeeping_task(name: str) -> str:
 
 @frappe.whitelist()
 def request_housekeeping_reclean(name: str, exception_remarks: str) -> str:
+	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
 	if not exception_remarks:
 		frappe.throw(_("Remarks are required for a re-clean request."), title=_("Remarks Required"))
 
@@ -229,6 +240,7 @@ def request_housekeeping_reclean(name: str, exception_remarks: str) -> str:
 
 @frappe.whitelist()
 def skip_cleaning_to_ready(service_unit: str, reason: str | None = None) -> None:
+	service_unit = _assert_whitelisted_name(service_unit, label=_("Invalid bed."))
 	frappe.only_for(HOUSEKEEPING_ADMIN_ROLES)
 	if not frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required"):
 		frappe.throw(_("Post-discharge cleaning is already disabled in Healthcare Settings."))
