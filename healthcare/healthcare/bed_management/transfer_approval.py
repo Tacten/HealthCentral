@@ -261,12 +261,10 @@ def cancel_transfer_request(name: str, cancellation_reason: str | None = None) -
 	reason = (cancellation_reason or "").strip()
 	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	request = frappe.get_doc("Inpatient Transfer Request", name)
-	if request.status == STATUS_PENDING_APPROVAL:
+	if request.status in (STATUS_PENDING_APPROVAL, STATUS_PENDING_ARRIVAL):
 		if not _user_may_cancel_pending_approval(request):
 			frappe.throw(_("You cannot cancel this transfer request."), frappe.PermissionError)
-		_lock_request_status(name, STATUS_PENDING_APPROVAL)
-	elif request.status == STATUS_PENDING_ARRIVAL:
-		_lock_request_status(name, STATUS_PENDING_ARRIVAL)
+		_lock_request_status(name, request.status)
 	else:
 		frappe.throw(_("Only pending transfer requests can be cancelled."))
 
