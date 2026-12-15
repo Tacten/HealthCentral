@@ -6,12 +6,22 @@ from frappe.model.document import Document
 from frappe.utils import now_datetime
 
 from healthcare.healthcare.bed_management.bed_maintenance import (
+	MAINTENANCE_ACTIVE_STATUSES,
 	assert_maintenance_transition,
 	user_may_assign_maintenance_task,
 )
 
 
 class BedMaintenanceTask(Document):
+	def on_trash(self):
+		if frappe.flags.in_import:
+			return
+		if self.status in MAINTENANCE_ACTIVE_STATUSES or self.status == "Completed":
+			frappe.throw(
+				_("Bed maintenance tasks cannot be deleted. Use maintenance actions to close work."),
+				title=_("Deletion Not Allowed"),
+			)
+
 	def before_insert(self):
 		if frappe.flags.in_import or getattr(self.flags, "via_maintenance_lifecycle", False):
 			return

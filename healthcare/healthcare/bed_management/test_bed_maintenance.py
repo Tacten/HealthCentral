@@ -159,6 +159,12 @@ class TestBedMaintenance(HealthcareTestSuite):
 		with self.assertRaises(frappe.ValidationError):
 			task.save()
 
+	def test_active_maintenance_task_cannot_be_deleted(self):
+		bed = create_beds("_Test Maint No Delete")[0]
+		task_name = start_bed_maintenance(bed.name, "No delete")
+		with self.assertRaises(frappe.ValidationError):
+			frappe.delete_doc("Bed Maintenance Task", task_name)
+
 	def test_direct_maintenance_task_create_blocked(self):
 		bed = create_beds("_Test Maint Direct Create")[0]
 		with self.assertRaises(frappe.ValidationError):
