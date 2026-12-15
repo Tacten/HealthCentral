@@ -64,10 +64,14 @@ def assert_user_may_start_bed_maintenance() -> None:
 
 
 def assert_may_access_bed_for_maintenance_start(service_unit: str) -> None:
-	if set(frappe.get_roles()).intersection(MAINTENANCE_ADMIN_ROLES):
+	roles = set(frappe.get_roles())
+	if roles.intersection(MAINTENANCE_ADMIN_ROLES):
 		frappe.has_permission("Healthcare Service Unit", "write", service_unit, throw=True)
 		return
-	frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
+	if roles.intersection(MAINTENANCE_ASSIGN_ROLES | {MAINTENANCE_USER_ROLE}):
+		frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
+		return
+	frappe.throw(_("You do not have access to this bed."), frappe.PermissionError)
 
 
 def user_may_assign_maintenance_task(task) -> bool:

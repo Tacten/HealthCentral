@@ -7,6 +7,7 @@ import frappe
 from healthcare.healthcare.bed_management.bed_maintenance import (
 	MAINTENANCE_ACTIVE_STATUSES,
 	MAINTENANCE_ADMIN_ROLES,
+	MAINTENANCE_ASSIGN_ROLES,
 	MAINTENANCE_USER_ROLE,
 )
 
@@ -15,7 +16,7 @@ def maintenance_task_query(user: str) -> str | None:
 	if user == "Administrator":
 		return None
 	roles = set(frappe.get_roles(user))
-	if roles.intersection(MAINTENANCE_ADMIN_ROLES):
+	if roles.intersection(MAINTENANCE_ADMIN_ROLES | MAINTENANCE_ASSIGN_ROLES):
 		return None
 	if MAINTENANCE_USER_ROLE not in roles:
 		return None
@@ -32,7 +33,7 @@ def has_maintenance_task_permission(doc, ptype: str = "read", user: str | None =
 		return None
 
 	roles = set(frappe.get_roles(user))
-	if roles.intersection(MAINTENANCE_ADMIN_ROLES):
+	if roles.intersection(MAINTENANCE_ADMIN_ROLES | MAINTENANCE_ASSIGN_ROLES):
 		return None
 	if MAINTENANCE_USER_ROLE not in roles:
 		return None

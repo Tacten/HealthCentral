@@ -222,6 +222,31 @@ class TestBedMaintenance(HealthcareTestSuite):
 			frappe.db.get_value("Bed Maintenance Task", task_name, "status"),
 		)
 
+	def test_nursing_user_sees_all_maintenance_tasks(self):
+		bed = create_beds("_Test Maint Nursing List")[0]
+		task_name = start_bed_maintenance(bed.name, "Nursing visibility")
+		nurse = "_test_maint_nurse_list@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "ListNurse",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.set_user(nurse)
+		try:
+			visible = set(frappe.get_list("Bed Maintenance Task", pluck="name"))
+			self.assertIn(task_name, visible)
+		finally:
+			frappe.set_user("Administrator")
+
 	def test_maintenance_user_only_sees_assigned_or_open_tasks(self):
 		bed_a = create_beds("_Test Maint Scope A")[0]
 		bed_b = create_beds("_Test Maint Scope B")[0]
