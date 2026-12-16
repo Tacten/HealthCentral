@@ -52,6 +52,8 @@ V2_0116_BY_STATE: dict[str, tuple[str, str]] = {
 V2_0116_DEFAULT_STATE: dict[str, str] = {
 	"U": VACANT,
 	"H": CLEANING,
+	"C": BLOCKED,
+	"O": HELD_FOR_RETURN,
 }
 
 TASK_KINDS = frozenset({"cleaning", "maintenance"})
@@ -291,7 +293,7 @@ def export_fixture_bundle() -> dict:
 		},
 		"task": bed_task_to_fhir(
 			task_kind="cleaning",
-			bed_service_unit="HSU-FIXTURE-BED-1",
+			bed_service_unit=bed_hsu_name,
 			inpatient_record=encounter_id,
 			task_id="fixture-clean-1",
 		),
