@@ -117,8 +117,11 @@ permission_query_conditions = {
 	"Bed Maintenance Task": (
 		"healthcare.healthcare.bed_management.maintenance_permissions.maintenance_task_query"
 	),
+	"Inpatient Record": (
+		"healthcare.healthcare.bed_management.inpatient_ward_access.get_inpatient_record_permission_query_conditions"
+	),
 	"Healthcare Service Unit": (
-		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_service_unit_query"
+		"healthcare.healthcare.bed_management.inpatient_ward_access.get_healthcare_service_unit_permission_query_conditions"
 	),
 	"Patient Transport Request": (
 		"healthcare.healthcare.bed_management.patient_transport.get_permission_query_conditions"
@@ -132,8 +135,11 @@ has_permission = {
 	"Bed Maintenance Task": (
 		"healthcare.healthcare.bed_management.maintenance_permissions.has_maintenance_task_permission"
 	),
+	"Inpatient Record": (
+		"healthcare.healthcare.bed_management.inpatient_ward_access.has_inpatient_record_permission"
+	),
 	"Healthcare Service Unit": (
-		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_service_unit_permission"
+		"healthcare.healthcare.bed_management.inpatient_ward_access.has_healthcare_service_unit_permission"
 	),
 	"Patient Transport Request": (
 		"healthcare.healthcare.bed_management.patient_transport.has_transport_permission"

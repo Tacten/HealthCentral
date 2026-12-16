@@ -44,11 +44,15 @@
   "column_break_bed_notif",
   "bed_event_notifications_section",
   "bed_event_notification_settings",
+  "bed_override_permissions_section",
+  "bed_override_permissions",
   "column_break_bed_mgmt",
   "allow_discharge_despite_unbilled_services",
   "allow_discharge_despite_pending_healthcare_services",
   "column_break_bkvx",
   "automatically_generate_billable",
+  "bed_override_permissions_section",
+  "bed_override_permissions",
   "do_not_bill_inpatient_encounters",
   "orders_tab",
   "default_intent",
@@ -427,6 +431,17 @@
    "fieldtype": "Table",
    "label": "Bed Event Notifications",
    "options": "Bed Event Notification Setting"
+  },
+  {
+   "fieldname": "bed_override_permissions_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Override Permissions"
+  },
+  {
+   "fieldname": "bed_override_permissions",
+   "fieldtype": "Table",
+   "label": "Bed Override Permissions",
+   "options": "Bed Override Permission"
   },
   {
    "fieldname": "column_break_bed_mgmt",

@@ -29,7 +29,11 @@ PROTECTED_STATES = frozenset({RESERVED, HELD_FOR_RETURN})
 
 VACANT_READY = (VACANT, READY)
 
-OPERATIONAL_READINESS_ADMIN_ROLES = ("Healthcare Administrator", "System Manager")
+OPERATIONAL_READINESS_ADMIN_ROLES = (
+	"Healthcare Administrator",
+	"System Manager",
+	"Bed Management Administrator",
+)
 
 
 def _build_allowed_transitions() -> set[tuple[str, str]]:
@@ -70,6 +74,11 @@ def validate_transition(from_state: str, to_state: str) -> None:
 	validate_operational_state(to_state)
 
 	if from_state == to_state:
+		return
+
+	from healthcare.healthcare.bed_management.bed_permissions import is_bed_override_active
+
+	if is_bed_override_active():
 		return
 
 	if (from_state, to_state) not in ALLOWED_TRANSITIONS:
@@ -392,7 +401,7 @@ def clear_procedure_home_bed_hold(service_unit: str) -> None:
 
 @frappe.whitelist()
 def transition_operational_readiness(service_unit: str, new_state: str, reason: str | None = None) -> str:
-	frappe.only_for(("Healthcare Administrator", "System Manager"))
+	frappe.only_for(OPERATIONAL_READINESS_ADMIN_ROLES)
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	if not doc.inpatient_occupancy:
 		frappe.throw(_("Operational readiness applies only to inpatient beds."))
@@ -413,3 +422,30 @@ def transition_operational_readiness(service_unit: str, new_state: str, reason: 
 	doc.save()
 
 	return doc.operational_readiness
+
+
+@frappe.whitelist()
+def transition_operational_readiness_with_override(
+	service_unit: str,
+	new_state: str,
+	override_reason: str,
+	reason: str | None = None,
+) -> str:
+	from healthcare.healthcare.bed_management.bed_override import record_bed_override
+	from healthcare.healthcare.bed_management.bed_permissions import OVERRIDE_OPERATIONAL_READINESS
+
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
+	from_state = doc.operational_readiness or VACANT
+	record_bed_override(
+		OVERRIDE_OPERATIONAL_READINESS,
+		override_reason,
+		service_unit=service_unit,
+		reference_doctype="Healthcare Service Unit",
+		reference_name=service_unit,
+		detail=_("Operational readiness {0} → {1}").format(from_state, new_state),
+	)
+	frappe.flags.bed_management_override = True
+	try:
+		return transition_operational_readiness(service_unit, new_state, reason)
+	finally:
+		frappe.flags.bed_management_override = False
