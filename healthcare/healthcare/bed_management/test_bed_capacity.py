@@ -73,6 +73,13 @@ class TestBedCapacity(HealthcareTestSuite):
 		self.assertIn("assumptions", proj)
 		self.assertIn("7", proj["assumptions"])
 		self.assertIn("threshold_status", proj)
+		self.assertIn("capacity_surplus_beds", proj)
+
+	def test_hospital_summary_matches_scoped_beds(self):
+		beds = [b.name for b in create_beds("_Test Cap Hospital", count=2)]
+		plan = build_capacity_planning()
+		summary = plan["hospital_summary"]
+		self.assertEqual(summary["total_beds"], len(plan["beds"]))
 
 	def test_build_capacity_planning_respects_ward_scope(self):
 		create_beds("_Test Cap Scope A", qty=1)
@@ -102,3 +109,4 @@ class TestBedCapacityPlanningReport(HealthcareTestSuite):
 		sections = {row["section"] for row in data}
 		self.assertTrue(any("Ward summary" in str(s) for s in sections))
 		self.assertTrue(any("Projection" in str(s) for s in sections))
+		self.assertTrue(any("Demand vs capacity" in str(s) for s in sections))

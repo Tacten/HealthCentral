@@ -18,6 +18,33 @@ def execute(filters=None):
 	)
 	rows: list[dict] = []
 
+	rows.append(
+		{
+			"section": _("Report notes"),
+			"ward": "",
+			"period_label": "",
+			"total_beds": "",
+			"occupied_beds": "",
+			"occupancy_rate": "",
+			"threshold_status": "",
+			"detail": plan["peak_period_help"],
+		}
+	)
+
+	hospital = plan["hospital_summary"]
+	rows.append(
+		{
+			"section": _("Hospital / scoped summary"),
+			"ward": hospital["label"],
+			"period_label": _("Now"),
+			"total_beds": hospital["total_beds"],
+			"occupied_beds": hospital["occupied_beds"],
+			"occupancy_rate": hospital["occupancy_rate"],
+			"threshold_status": hospital["threshold_status"],
+			"detail": "",
+		}
+	)
+
 	for summary in plan["ward_summaries"]:
 		rows.append(
 			{
@@ -56,11 +83,47 @@ def execute(filters=None):
 				"occupied_beds": "",
 				"occupancy_rate": peak["peak_max_occupancy_rate"],
 				"threshold_status": _("Peak"),
-				"detail": plan["peak_period_help"],
+				"detail": "",
 			}
 		)
 
 	proj = plan["projection"]
+	rows.append(
+		{
+			"section": _("Demand vs capacity"),
+			"ward": _("All scoped beds"),
+			"period_label": _("+{0} days").format(proj["projection_horizon_days"]),
+			"total_beds": proj["vacant_beds"],
+			"occupied_beds": proj["net_scheduled_demand"],
+			"occupancy_rate": proj["capacity_surplus_beds"],
+			"threshold_status": _("Surplus beds") if proj["capacity_surplus_beds"] >= 0 else _("Shortfall"),
+			"detail": _("Vacant beds minus net scheduled admissions (expected admissions − expected discharges)."),
+		}
+	)
+	rows.append(
+		{
+			"section": _("Expected movements"),
+			"ward": _("Admissions"),
+			"period_label": _("+{0} days").format(proj["projection_horizon_days"]),
+			"total_beds": proj["pending_admissions"],
+			"occupied_beds": "",
+			"occupancy_rate": "",
+			"threshold_status": "",
+			"detail": _("Admission Scheduled in scope with scheduled date in projection window."),
+		}
+	)
+	rows.append(
+		{
+			"section": _("Expected movements"),
+			"ward": _("Discharges"),
+			"period_label": _("+{0} days").format(proj["projection_horizon_days"]),
+			"total_beds": proj["pending_discharges"],
+			"occupied_beds": "",
+			"occupancy_rate": "",
+			"threshold_status": "",
+			"detail": _("Discharge Scheduled for patients occupying scoped beds."),
+		}
+	)
 	rows.append(
 		{
 			"section": _("Projection"),
