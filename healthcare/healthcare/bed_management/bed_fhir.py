@@ -9,6 +9,7 @@ from datetime import datetime
 from typing import Any
 
 import frappe
+from frappe import _
 from frappe.utils import get_datetime
 
 from healthcare.healthcare.bed_management.operational_readiness import (
@@ -91,7 +92,7 @@ def _find_operational_extension(extensions: list[dict] | None) -> str | None:
 
 def operational_readiness_to_fhir_codings(state: str) -> tuple[dict | None, list[dict]]:
 	if state not in OPERATIONAL_STATES:
-		frappe.throw(f"Unknown operational readiness state: {state}")
+		frappe.throw(_("Unknown operational readiness state: {0}").format(state))
 	code, display = V2_0116_BY_STATE[state]
 	operational_status = {"coding": [{"system": SYSTEM_V2_0116, "code": code, "display": display}]}
 	extensions: list[dict] = []
@@ -172,7 +173,9 @@ def inpatient_occupancy_to_encounter_location(
 	encounter_id = encounter_id or occupancy_row.get("parent") or occupancy_row.get("inpatient_record")
 	bed = occupancy_row.get("service_unit")
 	if not encounter_id or not bed:
-		frappe.throw("Encounter id and service_unit are required for Encounter.location mapping.")
+		frappe.throw(
+			_("Encounter id and service_unit are required for Encounter.location mapping.")
+		)
 	period: dict[str, str] = {}
 	start = _iso_datetime(occupancy_row.get("check_in"))
 	if start:
@@ -219,7 +222,7 @@ def bed_task_to_fhir(
 	task_id: str | None = None,
 ) -> dict:
 	if task_kind not in TASK_KINDS:
-		frappe.throw(f"Unsupported bed task kind: {task_kind}")
+		frappe.throw(_("Unsupported bed task kind: {0}").format(task_kind))
 	task: dict[str, Any] = {
 		"resourceType": "Task",
 		"id": fhir_logical_id(task_id or f"{task_kind}-{bed_service_unit}"),
