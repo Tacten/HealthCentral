@@ -50,10 +50,22 @@ def get_event_setting(event_type: str) -> dict | None:
 	return settings[0] if settings else None
 
 
+def _known_roles() -> frozenset[str]:
+	return frozenset(frappe.get_all("Role", pluck="name"))
+
+
 def _roles_for_event(event_type: str, setting: dict | None) -> tuple[str, ...]:
 	if setting and (setting.get("notify_roles") or "").strip():
-		return tuple(role.strip() for role in setting["notify_roles"].split(",") if role.strip())
+		raw = tuple(role.strip() for role in setting["notify_roles"].split(",") if role.strip())
+		known = _known_roles()
+		return tuple(role for role in raw if role in known)
 	return DEFAULT_EVENT_ROLES.get(event_type, ("Healthcare Administrator",))
+
+
+def _channel_flags(setting: dict | None) -> tuple[bool, bool]:
+	if not setting:
+		return True, False
+	return bool(setting.get("enable_in_app")), bool(setting.get("enable_email"))
 
 
 def _users_with_roles(roles: tuple[str, ...]) -> list[str]:
@@ -173,7 +185,7 @@ def _send_email(user: str, subject: str, body: str) -> None:
 	email = frappe.db.get_value("User", user, "email")
 	if not email:
 		raise ValueError("User has no email address")
-	frappe.sendmail(recipients=[email], subject=subject, message=body.replace("\n", "<br>"), delayed=False)
+	frappe.sendmail(recipients=[email], subject=subject, message=body.replace("\n", "<br>"), delayed=True)
 
 
 def deliver_bed_event(event_type: str, context: dict) -> None:
@@ -191,16 +203,25 @@ def _deliver_bed_event(event_type: str, context: dict) -> None:
 		return
 
 	setting = get_event_setting(event_type)
-	enable_in_app = bool(setting.get("enable_in_app")) if setting else True
-	enable_email = bool(setting.get("enable_email")) if setting else False
-
-	if not enable_in_app and not enable_email:
-		return
-
+	enable_in_app, enable_email = _channel_flags(setting)
 	service_unit = context["service_unit"]
-	recipients = resolve_recipients(event_type, service_unit)
 	reference_doctype = context.get("reference_doctype")
 	reference_name = context.get("reference_name")
+
+	if not enable_in_app and not enable_email:
+		_log_delivery(
+			event_type=event_type,
+			channel=CHANNEL_IN_APP,
+			recipient="",
+			service_unit=service_unit,
+			subject=event_type,
+			status=STATUS_SKIPPED,
+			error=_("Notifications disabled for this event type"),
+			reference_doctype=reference_doctype,
+			reference_name=reference_name,
+		)
+		return
+	recipients = resolve_recipients(event_type, service_unit)
 
 	for user in recipients:
 		subject, body = build_notification_content(event_type, context, user=user)
@@ -297,7 +318,7 @@ def notify_transfer_approval_pending(
 	)
 
 
-def default_reservation_expiry(company: str | None = None) -> str:
+def default_reservation_expiry() -> str:
 	hours = frappe.db.get_single_value("Healthcare Settings", "bed_reservation_default_hours") or 24
 	return add_to_date(now_datetime(), hours=int(hours))
 
@@ -307,43 +328,52 @@ def ensure_reserved_until(service_unit_doc) -> None:
 		return
 	if service_unit_doc.bed_reserved_until:
 		return
-	service_unit_doc.bed_reserved_until = default_reservation_expiry(service_unit_doc.company)
+	service_unit_doc.bed_reserved_until = default_reservation_expiry()
+
+
+def reservation_window_elapsed(bed_reserved_until, *, now=None) -> bool:
+	now = now or now_datetime()
+	if not bed_reserved_until:
+		return True
+	return get_datetime(bed_reserved_until) < get_datetime(now)
 
 
 def process_expired_bed_reservations() -> None:
 	"""Scheduled job: notify and release beds past their reservation window."""
 	now = now_datetime()
-	expired = frappe.get_all(
+	candidates = frappe.get_all(
 		"Healthcare Service Unit",
 		filters={
 			"inpatient_occupancy": 1,
 			"operational_readiness": RESERVED,
-			"bed_reserved_until": ["<", now],
 		},
-		fields=["name", "company"],
+		fields=["name"],
 	)
-	for row in expired:
+	for row in candidates:
 		try:
-			_release_expired_reservation(row.name)
+			_release_expired_reservation(row.name, now=now)
 		except Exception:
 			frappe.log_error(title=_("Failed to release expired bed reservation"))
 
 
-def _release_expired_reservation(service_unit: str) -> None:
-	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
-	if doc.operational_readiness != RESERVED:
-		return
-	until = doc.bed_reserved_until
-	if until and get_datetime(until) > get_datetime(now_datetime()):
+def _release_expired_reservation(service_unit: str, *, now=None) -> None:
+	"""Release one expired reservation; safe under concurrent schedulers."""
+	now = now or now_datetime()
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit, for_update=True)
+	if doc.operational_readiness != RESERVED or not reservation_window_elapsed(
+		doc.bed_reserved_until, now=now
+	):
 		return
 
-	deliver_bed_event(
-		EVENT_RESERVATION_EXPIRED,
-		{"service_unit": service_unit, "patient": doc.bed_reserved_for_patient},
-	)
-
+	patient = doc.bed_reserved_for_patient
 	doc.operational_readiness = VACANT
 	doc.bed_reserved_until = None
 	doc.bed_reserved_for_patient = None
 	doc.flags.via_operational_readiness_transition = True
+	doc.flags.transition_reason = _("Reservation expired")
 	doc.save(ignore_permissions=True)
+
+	deliver_bed_event(
+		EVENT_RESERVATION_EXPIRED,
+		{"service_unit": service_unit, "patient": patient},
+	)

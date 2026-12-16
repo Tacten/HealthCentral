@@ -12,6 +12,8 @@ from healthcare.healthcare.bed_management.bed_event_notifications import (
 	EVENT_RESERVATION_EXPIRED,
 	EVENT_TRANSFER_APPROVAL_PENDING,
 	STATUS_SENT,
+	STATUS_SKIPPED,
+	_channel_flags,
 	build_notification_content,
 	deliver_bed_event,
 	notify_transfer_approval_pending,
@@ -78,6 +80,15 @@ class TestBedEventNotifications(HealthcareTestSuite):
 		)
 		self.assertTrue(log)
 
+	def test_ward_scoped_nurse_in_scope_is_recipient(self):
+		TestChartAccess.make_nurse(self)
+		frappe.db.delete("User Permission", {"user": NURSE})
+		add_user_permission("Healthcare Service Unit", self.bed, NURSE, ignore_permissions=True)
+		frappe.clear_cache(user=NURSE)
+		recipients = resolve_recipients(EVENT_CLEANING_ASSIGNED, self.bed)
+		self.assertIn(NURSE, recipients)
+		frappe.db.delete("User Permission", {"user": NURSE})
+
 	def test_ward_scoped_nurse_not_in_recipients_for_out_of_scope_bed(self):
 		TestChartAccess.make_nurse(self)
 		frappe.db.delete("User Permission", {"user": NURSE})
@@ -98,6 +109,70 @@ class TestBedEventNotifications(HealthcareTestSuite):
 				user="Administrator",
 			)
 		self.assertNotIn("Patient:", body)
+
+	def test_patient_line_shown_with_read_permission(self):
+		patient = frappe.get_list("Patient", pluck="name", limit=1)[0]
+		_, body = build_notification_content(
+			EVENT_RESERVATION_EXPIRED,
+			{"service_unit": self.bed, "patient": patient},
+			user="Administrator",
+		)
+		self.assertIn("Patient:", body)
+
+	@patch(
+		"healthcare.healthcare.bed_management.bed_event_notifications._send_in_app",
+		return_value=None,
+	)
+	@patch(
+		"healthcare.healthcare.bed_management.bed_event_notifications._send_email",
+		return_value=None,
+	)
+	@patch(
+		"healthcare.healthcare.bed_management.bed_event_notifications.resolve_recipients",
+		return_value=["Administrator"],
+	)
+	def test_email_channel_when_enabled(self, _recipients, _email, _in_app):
+		settings = frappe.get_single("Healthcare Settings")
+		for row in settings.bed_event_notification_settings:
+			if row.event_type == EVENT_CLEANING_ASSIGNED:
+				row.enable_in_app = 0
+				row.enable_email = 1
+		settings.save(ignore_permissions=True)
+
+		deliver_bed_event(EVENT_CLEANING_ASSIGNED, {"service_unit": self.bed})
+		self.assertTrue(
+			frappe.db.exists(
+				"Bed Event Notification Log",
+				{"event_type": EVENT_CLEANING_ASSIGNED, "channel": "Email", "delivery_status": STATUS_SENT},
+			)
+		)
+		for row in settings.bed_event_notification_settings:
+			if row.event_type == EVENT_CLEANING_ASSIGNED:
+				row.enable_in_app = 1
+				row.enable_email = 0
+		settings.save(ignore_permissions=True)
+
+	def test_disabled_channels_log_skipped(self):
+		settings = frappe.get_single("Healthcare Settings")
+		for row in settings.bed_event_notification_settings:
+			if row.event_type == EVENT_MAINTENANCE_ASSIGNED:
+				row.enable_in_app = 0
+				row.enable_email = 0
+		settings.save(ignore_permissions=True)
+		self.assertEqual((False, False), _channel_flags({"enable_in_app": 0, "enable_email": 0}))
+
+		deliver_bed_event(EVENT_MAINTENANCE_ASSIGNED, {"service_unit": self.bed})
+		self.assertTrue(
+			frappe.db.exists(
+				"Bed Event Notification Log",
+				{"event_type": EVENT_MAINTENANCE_ASSIGNED, "delivery_status": STATUS_SKIPPED},
+			)
+		)
+		for row in settings.bed_event_notification_settings:
+			if row.event_type == EVENT_MAINTENANCE_ASSIGNED:
+				row.enable_in_app = 1
+				row.enable_email = 0
+		settings.save(ignore_permissions=True)
 
 	@patch(
 		"healthcare.healthcare.bed_management.bed_event_notifications.deliver_bed_event",
