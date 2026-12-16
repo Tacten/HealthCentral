@@ -97,7 +97,9 @@ def execute(filters=None):
 			"occupied_beds": proj["net_scheduled_demand"],
 			"occupancy_rate": proj["capacity_surplus_beds"],
 			"threshold_status": _("Surplus beds") if proj["capacity_surplus_beds"] >= 0 else _("Shortfall"),
-			"detail": _("Vacant beds minus net scheduled admissions (expected admissions − expected discharges)."),
+			"detail": _(
+				"Vacant beds minus net scheduled admissions (expected admissions − expected discharges)."
+			),
 		}
 	)
 	rows.append(

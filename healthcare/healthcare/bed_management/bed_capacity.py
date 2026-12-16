@@ -48,12 +48,14 @@ class CapacityThresholds:
 
 
 def get_capacity_thresholds() -> CapacityThresholds:
-	warning = flt(
-		frappe.db.get_single_value("Healthcare Settings", "bed_capacity_warning_threshold")
-	) or DEFAULT_WARNING_THRESHOLD
-	critical = flt(
-		frappe.db.get_single_value("Healthcare Settings", "bed_capacity_critical_threshold")
-	) or DEFAULT_CRITICAL_THRESHOLD
+	warning = (
+		flt(frappe.db.get_single_value("Healthcare Settings", "bed_capacity_warning_threshold"))
+		or DEFAULT_WARNING_THRESHOLD
+	)
+	critical = (
+		flt(frappe.db.get_single_value("Healthcare Settings", "bed_capacity_critical_threshold"))
+		or DEFAULT_CRITICAL_THRESHOLD
+	)
 	return CapacityThresholds(warning=warning, critical=critical)
 
 
