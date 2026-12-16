@@ -23,6 +23,19 @@ class HealthcareSettings(Document):
 	def validate_medication_alert_severities(self):
 		validate_medication_alert_actions(self)
 
+	def validate_bed_override_roles(self):
+		known = {role.name for role in frappe.get_all("Role", fields=["name"])}
+		for row in self.get("bed_override_permissions") or []:
+			raw = (row.permitted_roles or "").strip()
+			if not raw:
+				continue
+			for role in (part.strip() for part in raw.split(",")):
+				if role and role not in known:
+					frappe.throw(
+						_("Unknown role {0} in bed override permissions.").format(frappe.bold(role)),
+						title=_("Invalid Role"),
+					)
+
 	def validate(self):
 		for key in [
 			"collect_registration_fee",
@@ -35,6 +48,7 @@ class HealthcareSettings(Document):
 			frappe.db.set_default(key, self.get(key, ""))
 
 		self.validate_medication_alert_severities()
+		self.validate_bed_override_roles()
 
 		if self.collect_registration_fee:
 			if self.registration_fee <= 0:

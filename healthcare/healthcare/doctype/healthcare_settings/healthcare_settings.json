@@ -41,6 +41,8 @@
   "do_not_bill_inpatient_encounters",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
+  "bed_override_permissions_section",
+  "bed_override_permissions",
   "orders_tab",
   "default_intent",
   "column_break_1oy0",
@@ -366,6 +368,17 @@
    "fieldname": "bed_restrict_allocatable_to_vacant",
    "fieldtype": "Check",
    "label": "Restrict Allocatable Beds to Vacant Only"
+  },
+  {
+   "fieldname": "bed_override_permissions_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Override Permissions"
+  },
+  {
+   "fieldname": "bed_override_permissions",
+   "fieldtype": "Table",
+   "label": "Bed Override Permissions",
+   "options": "Bed Override Permission"
   },
   {
    "fieldname": "column_break_bed_mgmt",

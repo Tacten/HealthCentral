@@ -105,13 +105,22 @@ after_migrate = "healthcare.after_migrate.execute_migrate"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+permission_query_conditions = {
+	"Inpatient Record": (
+		"healthcare.healthcare.bed_management.inpatient_ward_access.get_inpatient_record_permission_query_conditions"
+	),
+	"Healthcare Service Unit": (
+		"healthcare.healthcare.bed_management.inpatient_ward_access.get_healthcare_service_unit_permission_query_conditions"
+	),
+}
+has_permission = {
+	"Inpatient Record": (
+		"healthcare.healthcare.bed_management.inpatient_ward_access.has_inpatient_record_permission"
+	),
+	"Healthcare Service Unit": (
+		"healthcare.healthcare.bed_management.inpatient_ward_access.has_healthcare_service_unit_permission"
+	),
+}
 # has_permission = {
 # 	"*": "healthcare.permissions.check_permission",
 # }
