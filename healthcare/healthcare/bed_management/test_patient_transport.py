@@ -108,6 +108,29 @@ class TestPatientTransport(HealthcareTestSuite):
 		)
 		frappe.db.set_single_value("Healthcare Settings", "require_transport_arrival_confirmation", 0)
 
+	def test_arrival_confirmation_does_not_change_occupancy(self):
+		frappe.db.set_single_value("Healthcare Settings", "require_transport_arrival_confirmation", 1)
+		ip = self._admitted_record()
+		occupancy_before = tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
+		bed_status_before = frappe.db.get_value("Healthcare Service Unit", self.ward_bed, "occupancy_status")
+
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		complete_transport(request.name)
+		confirm_transport_arrival(request.name)
+
+		ip.reload()
+		self.assertEqual(occupancy_before, tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies))
+		self.assertEqual(
+			bed_status_before,
+			frappe.db.get_value("Healthcare Service Unit", self.ward_bed, "occupancy_status"),
+		)
+		frappe.db.set_single_value("Healthcare Settings", "require_transport_arrival_confirmation", 0)
+
 	def test_ward_scoped_nurse_cannot_read_out_of_scope_transport(self):
 		from healthcare.tests.test_chart_access import TestChartAccess
 

@@ -22,6 +22,12 @@ STATUS_CANCELLED = "Cancelled"
 OPEN_STATUSES = (STATUS_REQUESTED, STATUS_IN_TRANSIT, STATUS_TRANSPORT_COMPLETE)
 
 
+def _whitelist_docname(value, label: str) -> str:
+	if not isinstance(value, str) or not value.strip():
+		frappe.throw(_("Invalid {0}.").format(label))
+	return value.strip()
+
+
 def is_transport_lifecycle_save() -> bool:
 	return bool(getattr(frappe.flags, "in_patient_transport_lifecycle", False))
 
@@ -207,6 +213,14 @@ def create_patient_transport(
 	reference_doctype: str | None = None,
 	reference_name: str | None = None,
 ):
+	inpatient_record = _whitelist_docname(inpatient_record, _("Inpatient Record"))
+	origin_service_unit = _whitelist_docname(origin_service_unit, _("Origin Service Unit"))
+	destination_service_unit = _whitelist_docname(destination_service_unit, _("Destination Service Unit"))
+	movement_context = _whitelist_docname(movement_context, _("Movement Context"))
+	if reference_doctype is not None:
+		reference_doctype = _whitelist_docname(reference_doctype, _("Reference DocType"))
+	if reference_name is not None:
+		reference_name = _whitelist_docname(reference_name, _("Reference Name"))
 	doc = create_transport_request(
 		inpatient_record,
 		origin_service_unit,
