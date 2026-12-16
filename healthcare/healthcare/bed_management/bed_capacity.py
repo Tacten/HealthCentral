@@ -14,6 +14,7 @@ from frappe.utils import add_to_date, flt, get_datetime, getdate, now_datetime
 
 from healthcare.healthcare.bed_management.bed_kpi import (
 	compute_bed_occupancy_rate,
+	load_inpatient_occupancy_intervals,
 	physically_occupied_bed_names,
 	physically_occupied_bed_names_at,
 )
@@ -45,8 +46,9 @@ PEAK_PERIOD_HELP = (
 
 DEMAND_CAPACITY_ROW_HELP = (
 	"For Demand vs capacity rows: Total Beds = vacant beds now; Occupied = net scheduled demand "
-	"(expected admissions minus expected discharges in the projection window); Occupancy % = surplus "
-	"beds after demand (negative means shortfall)."
+	"(expected admissions minus expected discharges in the projection window); Balance (beds) = surplus "
+	"after demand (negative means shortfall). Discharges without expected_discharge still count when "
+	"status is Discharge Scheduled and the patient occupies a scoped bed."
 )
 
 
@@ -56,14 +58,18 @@ class CapacityThresholds:
 	critical: float
 
 
+def _threshold_percent(fieldname: str, default: float) -> float:
+	value = frappe.db.get_single_value("Healthcare Settings", fieldname)
+	if value is None:
+		return default
+	return flt(value)
+
+
 def get_capacity_thresholds() -> CapacityThresholds:
-	warning = flt(
-		frappe.db.get_single_value("Healthcare Settings", "bed_capacity_warning_threshold")
-	) or DEFAULT_WARNING_THRESHOLD
-	critical = flt(
-		frappe.db.get_single_value("Healthcare Settings", "bed_capacity_critical_threshold")
-	) or DEFAULT_CRITICAL_THRESHOLD
-	return CapacityThresholds(warning=warning, critical=critical)
+	return CapacityThresholds(
+		warning=_threshold_percent("bed_capacity_warning_threshold", DEFAULT_WARNING_THRESHOLD),
+		critical=_threshold_percent("bed_capacity_critical_threshold", DEFAULT_CRITICAL_THRESHOLD),
+	)
 
 
 def classify_occupancy_rate(rate: float, thresholds: CapacityThresholds | None = None) -> str:
@@ -112,11 +118,12 @@ def daily_occupancy_rates(
 		return []
 	total = len(bed_names)
 	thresholds = get_capacity_thresholds()
+	intervals = load_inpatient_occupancy_intervals(bed_names)
 	rows: list[dict] = []
 	day = from_date
 	while day <= to_date:
 		moment = get_datetime(f"{day} 23:59:59")
-		occupied = len(physically_occupied_bed_names_at(bed_names, moment))
+		occupied = len(physically_occupied_bed_names_at(bed_names, moment, intervals=intervals))
 		rate = flt(occupied * 100.0 / total, 2) if total else 0.0
 		status = classify_occupancy_rate(rate, thresholds)
 		rows.append(
@@ -246,13 +253,22 @@ def _pending_discharges_in_scope(bed_names: list[str], horizon_end: date) -> int
 	if not parents:
 		return 0
 	horizon_start = getdate()
-	filters: dict = {
-		"name": ["in", parents],
-		"status": "Discharge Scheduled",
-	}
-	if horizon_start <= horizon_end:
-		filters["expected_discharge"] = ["between", [horizon_start, horizon_end]]
-	return frappe.db.count("Inpatient Record", filters)
+	if horizon_start > horizon_end:
+		return 0
+	records = frappe.get_all(
+		"Inpatient Record",
+		filters={"name": ["in", parents], "status": "Discharge Scheduled"},
+		fields=["expected_discharge"],
+	)
+	count = 0
+	for row in records:
+		if not row.expected_discharge:
+			count += 1
+			continue
+		discharge_on = getdate(row.expected_discharge)
+		if horizon_start <= discharge_on <= horizon_end:
+			count += 1
+	return count
 
 
 def basic_capacity_projection(bed_names: list[str], *, company: str | None = None) -> dict:
