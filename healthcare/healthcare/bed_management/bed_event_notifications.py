@@ -59,18 +59,18 @@ def _roles_for_event(event_type: str, setting: dict | None) -> tuple[str, ...]:
 def _users_with_roles(roles: tuple[str, ...]) -> list[str]:
 	if not roles:
 		return []
-	placeholders = ", ".join(["%s"] * len(roles))
-	rows = frappe.db.sql(
-		f"""
-		SELECT DISTINCT hr.parent AS user
-		FROM `tabHas Role` hr
-		INNER JOIN tabUser u ON u.name = hr.parent
-		WHERE hr.role IN ({placeholders})
-			AND u.enabled = 1
-			AND u.user_type = 'System User'
-		""",
-		roles,
-		pluck=True,
+	has_role = frappe.qb.DocType("Has Role")
+	user = frappe.qb.DocType("User")
+	rows = (
+		frappe.qb.from_(has_role)
+		.inner_join(user)
+		.on(has_role.parent == user.name)
+		.select(has_role.parent)
+		.distinct()
+		.where(has_role.role.isin(roles))
+		.where(user.enabled == 1)
+		.where(user.user_type == "System User")
+		.run(pluck=True)
 	)
 	return rows or []
 
