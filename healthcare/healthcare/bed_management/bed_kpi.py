@@ -17,12 +17,10 @@ from frappe.utils import flt, get_datetime, time_diff_in_seconds
 from healthcare.healthcare.bed_management.operational_readiness import (
 	BLOCKED,
 	CLEANING,
-	HELD_FOR_RETURN,
 	MAINTENANCE,
 	READY,
 	RESERVED,
 	VACANT,
-	has_active_physical_occupancy,
 )
 
 ALLOCATABLE_READY_STATES = frozenset({VACANT, READY})
@@ -48,7 +46,10 @@ METRIC_DEFINITIONS: dict[str, MetricDefinition] = {
 		numerator="Beds with active physical occupancy (Inpatient Occupancy with left = 0)",
 		denominator="Active inpatient beds in scope",
 		period="Point-in-time at report execution",
-		exclusions="Group nodes and deactivated beds (BR-G5); not allocatable operational state",
+		exclusions=(
+			"Group nodes and deactivated beds (BR-G5). Numerator uses physical Inpatient Occupancy, "
+			"not Healthcare Service Unit occupancy_status (Inpatient Occupancy chart)."
+		),
 	),
 	"avg_bed_turnaround_hours": MetricDefinition(
 		key="avg_bed_turnaround_hours",
@@ -72,7 +73,7 @@ METRIC_DEFINITIONS: dict[str, MetricDefinition] = {
 		key="avg_bed_downtime_hours",
 		label="Avg Maintenance/Blocked Downtime (hours)",
 		population="Operational readiness intervals in Maintenance or Blocked",
-		numerator="Sum of hours in Maintenance or Blocked until return to service",
+		numerator="Sum of hours in Maintenance or Blocked until operational Vacant or Ready",
 		denominator="Number of downtime episodes completed in period",
 		period="Filter from_date / to_date on return-to-service timestamp",
 		exclusions="Cleaning time is excluded (separate metric)",
@@ -83,7 +84,7 @@ METRIC_DEFINITIONS: dict[str, MetricDefinition] = {
 		population="Operational readiness transitions into Reserved",
 		numerator="Count of Reserved episodes starting in period",
 		denominator="N/A (count metric)",
-		period="Filter from_date / to_date on Reserved entry",
+		period="Filter from_date / to_date on timestamp entering Reserved (to_state)",
 		exclusions="Protected-state bed days; not admissions",
 	),
 	"avg_reservation_duration_hours": MetricDefinition(
@@ -98,6 +99,19 @@ METRIC_DEFINITIONS: dict[str, MetricDefinition] = {
 }
 
 
+def physically_occupied_bed_names(bed_names: list[str]) -> set[str]:
+	if not bed_names:
+		return set()
+	return set(
+		frappe.get_all(
+			"Inpatient Occupancy",
+			filters={"service_unit": ["in", bed_names], "left": 0},
+			pluck="service_unit",
+			distinct=True,
+		)
+	)
+
+
 def compute_bed_occupancy_rate(bed_names: Iterable[str]) -> dict:
 	beds = list(bed_names)
 	denominator = len(beds)
@@ -107,7 +121,8 @@ def compute_bed_occupancy_rate(bed_names: Iterable[str]) -> dict:
 			"occupied_beds": 0,
 			"total_beds": 0,
 		}
-	occupied = sum(1 for bed in beds if has_active_physical_occupancy(bed))
+	occupied_set = physically_occupied_bed_names(beds)
+	occupied = sum(1 for bed in beds if bed in occupied_set)
 	rate = flt(occupied * 100.0 / denominator, 2)
 	return {
 		"bed_occupancy_rate": rate,
@@ -202,24 +217,38 @@ def compute_downtime_durations_hours(
 	return _interval_durations_hours(
 		bed_names,
 		state_set=DOWNTIME_STATES,
-		exit_states=ALLOCATABLE_READY_STATES | frozenset({CLEANING, RESERVED, HELD_FOR_RETURN}),
+		exit_states=ALLOCATABLE_READY_STATES,
 		from_date=from_date,
 		to_date=to_date,
 	)
 
 
+def count_reservation_starts_in_period(
+	bed_names: list[str], from_date: datetime | None, to_date: datetime | None
+) -> int:
+	count = 0
+	for row in _history_for_beds(bed_names, None, None):
+		if (row.to_state or "") != RESERVED:
+			continue
+		started = get_datetime(row.changed_on)
+		if from_date and started < from_date:
+			continue
+		if to_date and started > to_date:
+			continue
+		count += 1
+	return count
+
+
 def compute_reservation_durations_hours(
 	bed_names: list[str], from_date: datetime | None, to_date: datetime | None
-) -> tuple[int, list[float]]:
-	durations = _interval_durations_hours(
+) -> list[float]:
+	return _interval_durations_hours(
 		bed_names,
 		state_set=frozenset({RESERVED}),
 		exit_states=ALLOCATABLE_READY_STATES | frozenset({CLEANING, MAINTENANCE, BLOCKED}),
 		from_date=from_date,
 		to_date=to_date,
 	)
-	episodes = len(durations)
-	return episodes, durations
 
 
 def compute_turnaround_durations_hours(
@@ -272,7 +301,8 @@ def build_kpi_summary(
 	turnarounds = compute_turnaround_durations_hours(bed_names, from_date, to_date)
 	cleanings = compute_cleaning_durations_hours(bed_names, from_date, to_date)
 	downtimes = compute_downtime_durations_hours(bed_names, from_date, to_date)
-	res_count, reservations = compute_reservation_durations_hours(bed_names, from_date, to_date)
+	res_starts = count_reservation_starts_in_period(bed_names, from_date, to_date)
+	reservations = compute_reservation_durations_hours(bed_names, from_date, to_date)
 	return {
 		"bed_occupancy_rate": occupancy["bed_occupancy_rate"],
 		"occupied_beds": occupancy["occupied_beds"],
@@ -280,7 +310,7 @@ def build_kpi_summary(
 		"avg_bed_turnaround_hours": compute_avg_hours(turnarounds),
 		"avg_cleaning_duration_hours": compute_avg_hours(cleanings),
 		"avg_bed_downtime_hours": compute_avg_hours(downtimes),
-		"reservation_episode_count": res_count,
+		"reservation_episode_count": res_starts,
 		"avg_reservation_duration_hours": compute_avg_hours(reservations),
 		"turnaround_sample_size": len(turnarounds),
 		"cleaning_sample_size": len(cleanings),

@@ -20,11 +20,5 @@ frappe.query_reports["BED OCCUPANCY RATE"] = {
 				};
 			},
 		},
-		{
-			fieldname: "report_date",
-			label: __("Report Date"),
-			fieldtype: "Date",
-			default: frappe.datetime.get_today(),
-		},
 	],
 };
