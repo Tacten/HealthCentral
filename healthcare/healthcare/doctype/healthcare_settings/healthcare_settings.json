@@ -41,6 +41,8 @@
   "do_not_bill_inpatient_encounters",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
+  "bed_capacity_warning_threshold",
+  "bed_capacity_critical_threshold",
   "orders_tab",
   "default_intent",
   "column_break_1oy0",
@@ -366,6 +368,20 @@
    "fieldname": "bed_restrict_allocatable_to_vacant",
    "fieldtype": "Check",
    "label": "Restrict Allocatable Beds to Vacant Only"
+  },
+  {
+   "default": "85",
+   "description": "Ward or hospital occupancy at or above this percentage is shown as a warning on capacity reports.",
+   "fieldname": "bed_capacity_warning_threshold",
+   "fieldtype": "Percent",
+   "label": "Bed Capacity Warning Threshold"
+  },
+  {
+   "default": "95",
+   "description": "Occupancy at or above this percentage is shown as critical on capacity reports.",
+   "fieldname": "bed_capacity_critical_threshold",
+   "fieldtype": "Percent",
+   "label": "Bed Capacity Critical Threshold"
   },
   {
    "fieldname": "column_break_bed_mgmt",
