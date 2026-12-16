@@ -24,9 +24,18 @@ frappe.ui.form.on("Patient Transport Request", {
 			});
 		}
 		if (can_act && status === "Transport Complete") {
-			frm.add_custom_button(__("Confirm Arrival"), () => {
-				frm.call("confirm_arrival_action").then(() => frm.reload_doc());
-			});
+			frappe.db
+				.get_single_value(
+					"Healthcare Settings",
+					"require_transport_arrival_confirmation",
+				)
+				.then(required => {
+					if (required) {
+						frm.add_custom_button(__("Confirm Arrival"), () => {
+							frm.call("confirm_arrival_action").then(() => frm.reload_doc());
+						});
+					}
+				});
 		}
 		if (
 			can_act &&

@@ -3,8 +3,11 @@
 import frappe
 from frappe import _
 from frappe.model.document import Document
+from frappe.utils import now_datetime
 
 from healthcare.healthcare.bed_management.patient_transport import (
+	assert_no_open_transport_for_inpatient,
+	assert_origin_destination_differ,
 	cancel_transport,
 	complete_transport,
 	confirm_transport_arrival,
@@ -20,8 +23,14 @@ class PatientTransportRequest(Document):
 		if self.is_new():
 			frappe.has_permission("Inpatient Record", "write", self.inpatient_record, throw=True)
 			assert_transport_scope(self.origin_service_unit, self.destination_service_unit)
+			assert_origin_destination_differ(self.origin_service_unit, self.destination_service_unit)
+			assert_no_open_transport_for_inpatient(self.inpatient_record)
 			if not has_transport_permission(self, ptype="create"):
 				frappe.throw(_("You cannot create this transport request."), frappe.PermissionError)
+			if not self.requested_by:
+				self.requested_by = frappe.session.user
+			if not self.requested_on:
+				self.requested_on = now_datetime()
 			return
 		previous = self.get_doc_before_save()
 		if not previous:

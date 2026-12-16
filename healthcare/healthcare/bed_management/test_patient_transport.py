@@ -1,5 +1,7 @@
 # Copyright (c) 2025, Tacten and contributors
 
+from unittest.mock import patch
+
 import frappe
 from frappe.permissions import add_user_permission
 from frappe.utils import now_datetime
@@ -9,6 +11,7 @@ from healthcare.healthcare.bed_management.patient_transport import (
 	STATUS_ARRIVAL_CONFIRMED,
 	STATUS_IN_TRANSIT,
 	STATUS_TRANSPORT_COMPLETE,
+	cancel_transport,
 	complete_transport,
 	confirm_transport_arrival,
 	create_transport_request,
@@ -169,10 +172,98 @@ class TestPatientTransport(HealthcareTestSuite):
 			self.ot_unit,
 			movement_context=MOVEMENT_TRANSFER,
 		)
-		from healthcare.healthcare.bed_management.patient_transport import cancel_transport
-
 		cancel_transport(request.name, reason="No longer needed")
 		ip.reload()
 		self.assertEqual(
 			occupancy_before, tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
 		)
+
+	def test_start_transport_does_not_change_occupancy(self):
+		ip = self._admitted_record()
+		occupancy_before = tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		start_transport(request.name)
+		ip.reload()
+		self.assertEqual(
+			occupancy_before, tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
+		)
+
+	def test_insert_rejects_same_origin_and_destination(self):
+		ip = self._admitted_record()
+		doc = frappe.get_doc(
+			{
+				"doctype": "Patient Transport Request",
+				"inpatient_record": ip.name,
+				"patient": ip.patient,
+				"movement_context": MOVEMENT_TRANSFER,
+				"origin_service_unit": self.ward_bed,
+				"destination_service_unit": self.ward_bed,
+				"status": "Requested",
+			}
+		)
+		self.assertRaises(frappe.ValidationError, doc.insert)
+
+	def test_second_open_transport_is_rejected(self):
+		ip = self._admitted_record()
+		create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		self.assertRaises(
+			frappe.ValidationError,
+			create_transport_request,
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+
+	def test_ward_scoped_nurse_may_start_in_scope_transport(self):
+		from healthcare.tests.test_chart_access import TestChartAccess
+
+		TestChartAccess.make_nurse(self)
+		frappe.db.delete("User Permission", {"user": NURSE})
+		add_user_permission("Healthcare Service Unit", self.ward_bed, NURSE, ignore_permissions=True)
+		frappe.clear_cache(user=NURSE)
+
+		ip = self._admitted_record()
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+
+		frappe.set_user(NURSE)
+		start_transport(request.name)
+		self.assertEqual(
+			STATUS_IN_TRANSIT,
+			frappe.db.get_value("Patient Transport Request", request.name, "status"),
+		)
+		frappe.set_user("Administrator")
+		frappe.db.delete("User Permission", {"user": NURSE})
+
+	def test_lifecycle_requires_inpatient_write(self):
+		ip = self._admitted_record()
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		real = frappe.has_permission
+
+		def has_permission(dt=None, ptype="read", *args, **kwargs):
+			if (dt, ptype) == ("Inpatient Record", "write"):
+				return False
+			return real(dt, ptype, *args, **kwargs)
+
+		with patch("frappe.has_permission", has_permission):
+			self.assertRaises(frappe.PermissionError, start_transport, request.name)

@@ -22,6 +22,22 @@ STATUS_CANCELLED = "Cancelled"
 OPEN_STATUSES = (STATUS_REQUESTED, STATUS_IN_TRANSIT, STATUS_TRANSPORT_COMPLETE)
 
 
+def assert_origin_destination_differ(origin: str, destination: str) -> None:
+	if origin == destination:
+		frappe.throw(_("Origin and destination must differ."))
+
+
+def assert_no_open_transport_for_inpatient(inpatient_record: str, *, except_name: str | None = None) -> None:
+	filters: dict = {"inpatient_record": inpatient_record, "status": ["in", list(OPEN_STATUSES)]}
+	if except_name:
+		filters["name"] = ["!=", except_name]
+	if frappe.db.exists("Patient Transport Request", filters):
+		frappe.throw(
+			_("This inpatient already has an open transport request."),
+			title=_("Open Transport Request"),
+		)
+
+
 def _whitelist_docname(value, label: str) -> str:
 	if not isinstance(value, str) or not value.strip():
 		frappe.throw(_("Invalid {0}.").format(label))
@@ -43,15 +59,20 @@ def save_transport_lifecycle(doc) -> None:
 def _save_lifecycle_without_occupancy_change(doc, apply) -> None:
 	"""Persist lifecycle field changes without altering inpatient occupancy."""
 	before = _occupancy_fingerprint(doc.inpatient_record)
-	apply(doc)
-	save_transport_lifecycle(doc)
-	after = _occupancy_fingerprint(doc.inpatient_record)
-	if before != after:
-		frappe.db.rollback()
-		frappe.throw(
-			_("This transport action must not change inpatient occupancy."),
-			title=_("Occupancy Guard"),
-		)
+	frappe.db.savepoint("patient_transport_lifecycle")
+	try:
+		apply(doc)
+		save_transport_lifecycle(doc)
+		after = _occupancy_fingerprint(doc.inpatient_record)
+		if before != after:
+			frappe.db.rollback(save_point="patient_transport_lifecycle")
+			frappe.throw(
+				_("This transport action must not change inpatient occupancy."),
+				title=_("Occupancy Guard"),
+			)
+	except Exception:
+		frappe.db.rollback(save_point="patient_transport_lifecycle")
+		raise
 	doc.reload()
 
 
@@ -108,6 +129,9 @@ def has_transport_permission(doc, ptype: str = "read", user: str | None = None) 
 		doc = frappe.get_doc("Patient Transport Request", doc)
 	if not frappe.has_permission("Inpatient Record", "read", doc.inpatient_record, user=user):
 		return False
+	if ptype in ("write", "create", "delete", "submit", "cancel"):
+		if not frappe.has_permission("Inpatient Record", "write", doc.inpatient_record, user=user):
+			return False
 	if not WardScope(user).restricted():
 		return True
 	return user_may_view_service_unit(doc.origin_service_unit, user) or user_may_view_service_unit(
@@ -137,9 +161,8 @@ def create_transport_request(
 	ip = frappe.get_doc("Inpatient Record", inpatient_record)
 	frappe.has_permission("Inpatient Record", "write", ip.name, throw=True)
 	assert_transport_scope(origin_service_unit, destination_service_unit)
-
-	if origin_service_unit == destination_service_unit:
-		frappe.throw(_("Origin and destination must differ."))
+	assert_origin_destination_differ(origin_service_unit, destination_service_unit)
+	assert_no_open_transport_for_inpatient(ip.name)
 
 	doc = frappe.get_doc(
 		{
