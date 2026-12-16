@@ -1,8 +1,7 @@
 # Copyright (c) 2025, Tacten and contributors
 
-import frappe
 from frappe import _
-from frappe.utils import get_datetime, getdate
+from frappe.utils import get_datetime
 
 from healthcare.healthcare.bed_management.bed_kpi import METRIC_DEFINITIONS, build_kpi_summary
 from healthcare.healthcare.bed_management.ward_report_scope import get_report_bed_names
