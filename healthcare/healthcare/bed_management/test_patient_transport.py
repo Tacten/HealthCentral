@@ -7,6 +7,7 @@ from frappe.utils import now_datetime
 from healthcare.healthcare.bed_management.patient_transport import (
 	MOVEMENT_TRANSFER,
 	STATUS_ARRIVAL_CONFIRMED,
+	STATUS_IN_TRANSIT,
 	STATUS_TRANSPORT_COMPLETE,
 	complete_transport,
 	confirm_transport_arrival,
@@ -38,6 +39,32 @@ class TestPatientTransport(HealthcareTestSuite):
 		admit_patient(ip, self.ward_bed, now_datetime())
 		ip.reload()
 		return ip
+
+	def test_start_transport_updates_status(self):
+		ip = self._admitted_record()
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		start_transport(request.name)
+		self.assertEqual(
+			STATUS_IN_TRANSIT,
+			frappe.db.get_value("Patient Transport Request", request.name, "status"),
+		)
+
+	def test_desk_cannot_change_status_directly(self):
+		ip = self._admitted_record()
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		doc = frappe.get_doc("Patient Transport Request", request.name)
+		doc.status = STATUS_IN_TRANSIT
+		self.assertRaises(frappe.ValidationError, doc.save)
 
 	def test_complete_transport_does_not_change_occupancy(self):
 		ip = self._admitted_record()

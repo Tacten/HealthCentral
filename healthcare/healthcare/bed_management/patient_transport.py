@@ -22,6 +22,18 @@ STATUS_CANCELLED = "Cancelled"
 OPEN_STATUSES = (STATUS_REQUESTED, STATUS_IN_TRANSIT, STATUS_TRANSPORT_COMPLETE)
 
 
+def is_transport_lifecycle_save() -> bool:
+	return bool(getattr(frappe.flags, "in_patient_transport_lifecycle", False))
+
+
+def save_transport_lifecycle(doc) -> None:
+	frappe.flags.in_patient_transport_lifecycle = True
+	try:
+		doc.save(ignore_permissions=True)
+	finally:
+		frappe.flags.in_patient_transport_lifecycle = False
+
+
 def transport_arrival_confirmation_required() -> bool:
 	return bool(frappe.db.get_single_value("Healthcare Settings", "require_transport_arrival_confirmation"))
 
@@ -132,7 +144,7 @@ def start_transport(name: str) -> frappe.Document:
 	if doc.status != STATUS_REQUESTED:
 		frappe.throw(_("Only requested transports can be started."))
 	doc.status = STATUS_IN_TRANSIT
-	doc.save(ignore_permissions=True)
+	save_transport_lifecycle(doc)
 	return doc
 
 
@@ -146,7 +158,7 @@ def complete_transport(name: str) -> frappe.Document:
 	doc.status = STATUS_TRANSPORT_COMPLETE
 	doc.transport_completed_by = frappe.session.user
 	doc.transport_completed_on = now_datetime()
-	doc.save(ignore_permissions=True)
+	save_transport_lifecycle(doc)
 	after = _occupancy_fingerprint(doc.inpatient_record)
 	if before != after:
 		frappe.db.rollback()
@@ -171,7 +183,7 @@ def confirm_transport_arrival(name: str) -> frappe.Document:
 	doc.status = STATUS_ARRIVAL_CONFIRMED
 	doc.arrival_confirmed_by = frappe.session.user
 	doc.arrival_confirmed_on = now_datetime()
-	doc.save(ignore_permissions=True)
+	save_transport_lifecycle(doc)
 	return doc
 
 
@@ -182,7 +194,7 @@ def cancel_transport(name: str, reason: str | None = None) -> frappe.Document:
 		frappe.throw(_("This transport request cannot be cancelled."))
 	doc.status = STATUS_CANCELLED
 	doc.cancellation_reason = (reason or "").strip() or None
-	doc.save(ignore_permissions=True)
+	save_transport_lifecycle(doc)
 	return doc
 
 

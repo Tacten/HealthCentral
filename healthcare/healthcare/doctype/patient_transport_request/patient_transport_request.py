@@ -9,6 +9,7 @@ from healthcare.healthcare.bed_management.patient_transport import (
 	complete_transport,
 	confirm_transport_arrival,
 	has_transport_permission,
+	is_transport_lifecycle_save,
 	start_transport,
 )
 from healthcare.healthcare.bed_management.ward_scope import assert_transport_scope
@@ -27,7 +28,7 @@ class PatientTransportRequest(Document):
 			return
 		if previous.status in ("Arrival Confirmed", "Cancelled") and self.status != previous.status:
 			frappe.throw(_("Closed transport requests cannot be reopened."), title=_("Not Permitted"))
-		if previous.status != self.status:
+		if previous.status != self.status and not is_transport_lifecycle_save():
 			frappe.throw(
 				_("Status must change through Start, Complete Transport, Confirm Arrival, or Cancel."),
 				title=_("Not Permitted"),
