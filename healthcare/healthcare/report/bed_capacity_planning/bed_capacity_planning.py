@@ -27,7 +27,7 @@ def execute(filters=None):
 			"occupied_beds": "",
 			"occupancy_rate": "",
 			"threshold_status": "",
-			"detail": plan["peak_period_help"],
+			"detail": f"{plan['peak_period_help']}\n\n{plan['demand_capacity_row_help']}",
 		}
 	)
 

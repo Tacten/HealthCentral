@@ -1,7 +1,8 @@
 # Copyright (c) 2025, Tacten and contributors
 
 import frappe
-from frappe.utils import add_to_date, getdate, now_datetime
+from frappe.permissions import add_user_permission
+from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
 
 from healthcare.healthcare.bed_management.bed_capacity import (
 	THRESHOLD_CRITICAL,
@@ -15,10 +16,17 @@ from healthcare.healthcare.bed_management.bed_capacity import (
 	identify_peak_periods,
 	ward_capacity_summaries,
 )
+from healthcare.healthcare.bed_management.bed_kpi import (
+	compute_bed_occupancy_rate,
+	physically_occupied_bed_names_at,
+)
+from healthcare.healthcare.bed_management.ward_report_scope import beds_in_ward_subtree
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.healthcare.report.bed_capacity_planning.bed_capacity_planning import execute
+from healthcare.tests.test_chart_access import NURSE, TestChartAccess
+from healthcare.tests.test_ward_scope import OTHER_WARD
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -42,6 +50,21 @@ class TestBedCapacity(HealthcareTestSuite):
 		self.assertEqual(2, summaries[0]["total_beds"])
 		self.assertEqual(1, summaries[0]["occupied_beds"])
 		self.assertEqual(50.0, summaries[0]["occupancy_rate"])
+
+	def test_daily_trend_matches_bm_e13_point_in_time(self):
+		bed = create_beds("_Test Cap EOD")[0].name
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed, now_datetime())
+		today = getdate()
+		moment = get_datetime(f"{today} 23:59:59")
+		eod_count = len(physically_occupied_bed_names_at([bed], moment))
+		point_summary = compute_bed_occupancy_rate([bed])
+		self.assertEqual(point_summary["occupied_beds"], eod_count)
+		rows = daily_occupancy_rates([bed], today, today)
+		self.assertEqual(eod_count, rows[0]["occupied_beds"])
 
 	def test_daily_trend_end_of_day_occupancy(self):
 		bed = create_beds("_Test Cap Daily")[0].name
@@ -82,9 +105,23 @@ class TestBedCapacity(HealthcareTestSuite):
 		self.assertEqual(summary["total_beds"], len(plan["beds"]))
 
 	def test_build_capacity_planning_respects_ward_scope(self):
-		create_beds("_Test Cap Scope A", qty=1)
-		plan = build_capacity_planning(ward="_Test Cap Scope A")
+		ward = "_Test Cap Scope A"
+		create_beds(ward, count=1)
+		create_beds("_Test Cap Scope Other", count=1)
+		allowed = beds_in_ward_subtree(ward)
+		plan = build_capacity_planning(ward=ward)
 		self.assertTrue(plan["beds"])
+		self.assertTrue(all(bed in allowed for bed in plan["beds"]))
+
+	def test_build_capacity_planning_excludes_beds_outside_nurse_ward(self):
+		TestChartAccess.make_nurse(self)
+		out_bed = create_beds("_Test Cap Nurse Out")[0].name
+		add_user_permission("Healthcare Service Unit", OTHER_WARD, NURSE, ignore_permissions=True)
+		frappe.clear_cache(user=NURSE)
+		plan = build_capacity_planning(user=NURSE)
+		frappe.set_user("Administrator")
+		frappe.db.delete("User Permission", {"user": NURSE})
+		self.assertNotIn(out_bed, plan["beds"])
 
 	def test_healthcare_settings_rejects_invalid_threshold_order(self):
 		settings = frappe.get_single("Healthcare Settings")

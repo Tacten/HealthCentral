@@ -13,7 +13,9 @@ from frappe import _
 from frappe.utils import add_to_date, flt, get_datetime, getdate, now_datetime
 
 from healthcare.healthcare.bed_management.bed_kpi import (
+	compute_bed_occupancy_rate,
 	physically_occupied_bed_names,
+	physically_occupied_bed_names_at,
 )
 from healthcare.healthcare.bed_management.ward_report_scope import (
 	get_report_bed_names,
@@ -30,14 +32,21 @@ THRESHOLD_CRITICAL = "Critical"
 
 PROJECTION_ASSUMPTIONS = (
 	"Projected occupied beds = current physical occupancy plus admissions scheduled "
-	"minus discharges scheduled in the next {days} days. Assumes one bed per scheduled "
-	"admission without bed assignment, no transfer effects, and all scheduled discharges complete. "
-	"Not predictive forecasting (BED-140)."
+	"minus discharges scheduled in the next {days} days (expected_discharge in window when set). "
+	"Assumes one bed per scheduled admission without bed assignment; for ward or nursing-scoped "
+	"bed subsets, admission counts match admission_service_unit_type to scoped beds. "
+	"No transfer effects. Not predictive forecasting (BED-140)."
 )
 
 PEAK_PERIOD_HELP = (
 	"Peak periods are calendar days where end-of-day physical occupancy rate met or exceeded "
 	"the configured warning threshold (Healthcare Settings)."
+)
+
+DEMAND_CAPACITY_ROW_HELP = (
+	"For Demand vs capacity rows: Total Beds = vacant beds now; Occupied = net scheduled demand "
+	"(expected admissions minus expected discharges in the projection window); Occupancy % = surplus "
+	"beds after demand (negative means shortfall)."
 )
 
 
@@ -77,48 +86,21 @@ def group_beds_by_ward(bed_names: list[str]) -> dict[str, list[str]]:
 def ward_capacity_summaries(bed_names: list[str]) -> list[dict]:
 	if not bed_names:
 		return []
-	occupied = physically_occupied_bed_names(bed_names)
 	thresholds = get_capacity_thresholds()
 	summaries: list[dict] = []
 	for ward, beds in sorted(group_beds_by_ward(bed_names).items()):
-		total = len(beds)
-		occ = sum(1 for bed in beds if bed in occupied)
-		rate = flt(occ * 100.0 / total, 2) if total else 0.0
+		occupancy = compute_bed_occupancy_rate(beds)
+		rate = flt(occupancy["bed_occupancy_rate"], 2)
 		summaries.append(
 			{
 				"ward": ward,
-				"total_beds": total,
-				"occupied_beds": occ,
+				"total_beds": occupancy["total_beds"],
+				"occupied_beds": occupancy["occupied_beds"],
 				"occupancy_rate": rate,
 				"threshold_status": classify_occupancy_rate(rate, thresholds),
 			}
 		)
 	return summaries
-
-
-def _occupancy_intervals(bed_names: list[str]) -> list[dict]:
-	if not bed_names:
-		return []
-	return frappe.get_all(
-		"Inpatient Occupancy",
-		filters={"service_unit": ["in", bed_names]},
-		fields=["service_unit", "check_in", "check_out", "left"],
-	)
-
-
-def _bed_occupied_at(intervals: list[dict], bed: str, moment: datetime) -> bool:
-	for row in intervals:
-		if row.service_unit != bed:
-			continue
-		check_in = get_datetime(row.check_in) if row.check_in else None
-		if not check_in or check_in > moment:
-			continue
-		if row.left:
-			check_out = get_datetime(row.check_out) if row.check_out else None
-			if check_out and check_out <= moment:
-				continue
-		return True
-	return False
 
 
 def daily_occupancy_rates(
@@ -128,14 +110,13 @@ def daily_occupancy_rates(
 ) -> list[dict]:
 	if not bed_names or from_date > to_date:
 		return []
-	intervals = _occupancy_intervals(bed_names)
 	total = len(bed_names)
 	thresholds = get_capacity_thresholds()
 	rows: list[dict] = []
 	day = from_date
 	while day <= to_date:
 		moment = get_datetime(f"{day} 23:59:59")
-		occupied = sum(1 for bed in bed_names if _bed_occupied_at(intervals, bed, moment))
+		occupied = len(physically_occupied_bed_names_at(bed_names, moment))
 		rate = flt(occupied * 100.0 / total, 2) if total else 0.0
 		status = classify_occupancy_rate(rate, thresholds)
 		rows.append(
@@ -197,14 +178,12 @@ def scoped_capacity_summary(bed_names: list[str]) -> dict:
 			"occupancy_rate": 0.0,
 			"threshold_status": THRESHOLD_OK,
 		}
-	occupied = physically_occupied_bed_names(bed_names)
-	total = len(bed_names)
-	occ = len(occupied)
-	rate = flt(occ * 100.0 / total, 2) if total else 0.0
+	occupancy = compute_bed_occupancy_rate(bed_names)
+	rate = flt(occupancy["bed_occupancy_rate"], 2)
 	return {
 		"label": _("Hospital / scoped total"),
-		"total_beds": total,
-		"occupied_beds": occ,
+		"total_beds": occupancy["total_beds"],
+		"occupied_beds": occupancy["occupied_beds"],
 		"occupancy_rate": rate,
 		"threshold_status": classify_occupancy_rate(rate),
 	}
@@ -255,7 +234,7 @@ def _pending_admissions_count(
 	return frappe.db.count("Inpatient Record", filters)
 
 
-def _pending_discharges_in_scope(bed_names: list[str]) -> int:
+def _pending_discharges_in_scope(bed_names: list[str], horizon_end: date) -> int:
 	if not bed_names:
 		return 0
 	parents = frappe.get_all(
@@ -266,10 +245,14 @@ def _pending_discharges_in_scope(bed_names: list[str]) -> int:
 	)
 	if not parents:
 		return 0
-	return frappe.db.count(
-		"Inpatient Record",
-		{"name": ["in", parents], "status": "Discharge Scheduled"},
-	)
+	horizon_start = getdate()
+	filters: dict = {
+		"name": ["in", parents],
+		"status": "Discharge Scheduled",
+	}
+	if horizon_start <= horizon_end:
+		filters["expected_discharge"] = ["between", [horizon_start, horizon_end]]
+	return frappe.db.count("Inpatient Record", filters)
 
 
 def basic_capacity_projection(bed_names: list[str], *, company: str | None = None) -> dict:
@@ -278,7 +261,7 @@ def basic_capacity_projection(bed_names: list[str], *, company: str | None = Non
 	vacant = max(0, total - current)
 	horizon_end = getdate(add_to_date(now_datetime(), days=PROJECTION_HORIZON_DAYS))
 	pending_adm = _pending_admissions_count(company, horizon_end, bed_names)
-	pending_dis = _pending_discharges_in_scope(bed_names)
+	pending_dis = _pending_discharges_in_scope(bed_names, horizon_end)
 	net_demand = pending_adm - pending_dis
 	projected = max(0, min(total, current + net_demand))
 	rate = flt(projected * 100.0 / total, 2) if total else 0.0
@@ -320,4 +303,5 @@ def build_capacity_planning(
 		"projection": basic_capacity_projection(beds, company=company),
 		"thresholds": get_capacity_thresholds(),
 		"peak_period_help": PEAK_PERIOD_HELP,
+		"demand_capacity_row_help": DEMAND_CAPACITY_ROW_HELP,
 	}

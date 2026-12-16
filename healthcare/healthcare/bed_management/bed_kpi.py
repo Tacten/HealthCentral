@@ -125,6 +125,33 @@ def physically_occupied_bed_names(bed_names: list[str]) -> set[str]:
 	)
 
 
+def physically_occupied_bed_names_at(bed_names: list[str], moment: datetime) -> set[str]:
+	"""Physical occupancy at a point in time (same rules as BM-E13 numerator)."""
+	if not bed_names:
+		return set()
+	intervals = frappe.get_all(
+		"Inpatient Occupancy",
+		filters={"service_unit": ["in", bed_names]},
+		fields=["service_unit", "check_in", "check_out", "left"],
+	)
+	occupied: set[str] = set()
+	moment = get_datetime(moment)
+	for bed in bed_names:
+		for row in intervals:
+			if row.service_unit != bed:
+				continue
+			check_in = get_datetime(row.check_in) if row.check_in else None
+			if not check_in or check_in > moment:
+				continue
+			if row.left:
+				check_out = get_datetime(row.check_out) if row.check_out else None
+				if check_out and check_out <= moment:
+					continue
+			occupied.add(bed)
+			break
+	return occupied
+
+
 def compute_bed_occupancy_rate(bed_names: Iterable[str]) -> dict:
 	beds = list(bed_names)
 	denominator = len(beds)
