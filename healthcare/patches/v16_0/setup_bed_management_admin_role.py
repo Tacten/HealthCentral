@@ -15,10 +15,11 @@ def execute():
 	_add_docperm("Bed Management Override Log", "Bed Management Administrator")
 
 	settings = frappe.get_single("Healthcare Settings")
-	if settings.get("bed_override_permissions"):
-		return
-
+	existing_types = {row.override_type for row in settings.get("bed_override_permissions") or []}
+	changed = False
 	for override_type in BED_OVERRIDE_TYPES:
+		if override_type in existing_types:
+			continue
 		settings.append(
 			"bed_override_permissions",
 			{
@@ -26,7 +27,9 @@ def execute():
 				"permitted_roles": ", ".join(DEFAULT_OVERRIDE_ROLES.get(override_type, ())),
 			},
 		)
-	settings.save(ignore_permissions=True)
+		changed = True
+	if changed:
+		settings.save(ignore_permissions=True)
 
 
 def _add_docperm(doctype, role, *, read=1, write=1, create=0):

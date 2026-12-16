@@ -216,9 +216,9 @@ def record_status_history(
 	).insert(ignore_permissions=True)
 
 
-@frappe.whitelist()
-def transition_operational_readiness(service_unit: str, new_state: str, reason: str | None = None) -> str:
-	frappe.only_for(OPERATIONAL_READINESS_ADMIN_ROLES)
+def _apply_operational_readiness_transition(
+	service_unit: str, new_state: str, reason: str | None = None
+) -> str:
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	if not doc.inpatient_occupancy:
 		frappe.throw(_("Operational readiness applies only to inpatient beds."))
@@ -242,6 +242,12 @@ def transition_operational_readiness(service_unit: str, new_state: str, reason: 
 
 
 @frappe.whitelist()
+def transition_operational_readiness(service_unit: str, new_state: str, reason: str | None = None) -> str:
+	frappe.only_for(OPERATIONAL_READINESS_ADMIN_ROLES)
+	return _apply_operational_readiness_transition(service_unit, new_state, reason)
+
+
+@frappe.whitelist()
 def transition_operational_readiness_with_override(
 	service_unit: str,
 	new_state: str,
@@ -259,15 +265,15 @@ def transition_operational_readiness_with_override(
 	assert_may_override(OVERRIDE_OPERATIONAL_READINESS, override_reason)
 	frappe.flags.bed_management_override = True
 	try:
-		result = transition_operational_readiness(service_unit, new_state, reason)
+		result = _apply_operational_readiness_transition(service_unit, new_state, reason)
+		insert_bed_override_log(
+			OVERRIDE_OPERATIONAL_READINESS,
+			override_reason,
+			service_unit=service_unit,
+			reference_doctype="Healthcare Service Unit",
+			reference_name=service_unit,
+			detail=_("Operational readiness {0} → {1}").format(from_state, new_state),
+		)
+		return result
 	finally:
 		frappe.flags.bed_management_override = False
-	insert_bed_override_log(
-		OVERRIDE_OPERATIONAL_READINESS,
-		override_reason,
-		service_unit=service_unit,
-		reference_doctype="Healthcare Service Unit",
-		reference_name=service_unit,
-		detail=_("Operational readiness {0} → {1}").format(from_state, new_state),
-	)
-	return result
