@@ -48,8 +48,8 @@ def _roles_for_override(override_type: str) -> frozenset[str]:
 	)
 	raw = (row[0].permitted_roles if row else "") or ""
 	if raw.strip():
-		known = frozenset(frappe.get_all("Role", pluck="name"))
-		return frozenset(part.strip() for part in raw.split(",") if part.strip() in known)
+		# Role names are validated when Healthcare Settings is saved.
+		return frozenset(part.strip() for part in raw.split(",") if part.strip())
 	return frozenset(DEFAULT_OVERRIDE_ROLES.get(override_type, (BED_ADMIN_ROLE,)))
 
 

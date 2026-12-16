@@ -61,6 +61,20 @@ def resolve_board_ward(service_unit: str | None) -> str | None:
 	return service_unit
 
 
+def ward_scoped_inpatient_record_names(user: str | None = None) -> list[str]:
+	"""Open admissions with a current bed in the nurse's assigned units."""
+	user = user or frappe.session.user
+	units = list(WardScope(user).units())
+	if not units:
+		return []
+	return frappe.get_all(
+		"Inpatient Occupancy",
+		filters={"service_unit": ["in", units], "left": 0},
+		pluck="parent",
+		distinct=True,
+	)
+
+
 def user_may_view_service_unit(service_unit: str | None, user: str | None = None) -> bool:
 	user = user or frappe.session.user
 	if user_has_bed_admin_permission(user):

@@ -51,8 +51,6 @@
   "allow_discharge_despite_pending_healthcare_services",
   "column_break_bkvx",
   "automatically_generate_billable",
-  "bed_override_permissions_section",
-  "bed_override_permissions",
   "do_not_bill_inpatient_encounters",
   "orders_tab",
   "default_intent",
