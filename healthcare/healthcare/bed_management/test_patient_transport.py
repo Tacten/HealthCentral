@@ -124,7 +124,9 @@ class TestPatientTransport(HealthcareTestSuite):
 		confirm_transport_arrival(request.name)
 
 		ip.reload()
-		self.assertEqual(occupancy_before, tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies))
+		self.assertEqual(
+			occupancy_before, tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
+		)
 		self.assertEqual(
 			bed_status_before,
 			frappe.db.get_value("Healthcare Service Unit", self.ward_bed, "occupancy_status"),
