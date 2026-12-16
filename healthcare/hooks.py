@@ -148,6 +148,7 @@ doc_events = {
 	},
 	"Patient": {"after_insert": "healthcare.regional.india.abdm.utils.set_consent_attachment_details"},
 	"Bed Suitability Rule": {
+		"after_insert": "healthcare.healthcare.bed_management.bed_suitability.clear_suitability_rule_cache",
 		"on_update": "healthcare.healthcare.bed_management.bed_suitability.clear_suitability_rule_cache",
 		"on_trash": "healthcare.healthcare.bed_management.bed_suitability.clear_suitability_rule_cache",
 	},

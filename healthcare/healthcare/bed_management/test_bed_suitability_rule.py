@@ -9,6 +9,7 @@ from healthcare.healthcare.bed_management.bed_suitability import (
 	RULE_CARE_LEVEL,
 	RULE_GENDER,
 	RULE_ISOLATION,
+	_hard_block_enabled,
 	clear_suitability_rule_cache,
 	get_stashed_legacy_hard_blocks,
 	seed_default_suitability_rules,
@@ -86,3 +87,28 @@ class TestBedSuitabilityRule(HealthcareTestSuite):
 		flags = get_stashed_legacy_hard_blocks()
 		self.assertIn(RULE_GENDER, flags)
 		self.assertIsInstance(flags[RULE_GENDER], bool)
+
+	def test_insert_clears_cached_catalogue_for_company(self):
+		company = frappe.defaults.get_global_default("company")
+		frappe.db.delete("Bed Suitability Rule", {"company": company})
+		clear_suitability_rule_cache()
+
+		from healthcare.healthcare.bed_management.bed_suitability import _catalogue_cache_key
+
+		frappe.cache.set_value(
+			_catalogue_cache_key(company),
+			{RULE_GENDER: frappe._dict(enabled=1, enforcement_mode=ENFORCEMENT_WARN)},
+		)
+		self.assertFalse(_hard_block_enabled(RULE_GENDER, company))
+
+		frappe.get_doc(
+			{
+				"doctype": "Bed Suitability Rule",
+				"company": company,
+				"rule_type": RULE_GENDER,
+				"enabled": 1,
+				"enforcement_mode": ENFORCEMENT_HARD_BLOCK,
+			}
+		).insert(ignore_permissions=True)
+
+		self.assertTrue(_hard_block_enabled(RULE_GENDER, company))

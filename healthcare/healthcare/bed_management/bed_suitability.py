@@ -170,11 +170,19 @@ def _rule_is_enabled(rule: str, company: str | None) -> bool:
 
 
 def _hard_block_enabled(rule: str, company: str | None) -> bool:
+	"""Whether a mismatch for ``rule`` must block commit (no override reason).
+
+	| Catalogue row for company+rule | Hard block |
+	|--------------------------------|------------|
+	| Present, enabled, Hard Block   | Yes        |
+	| Present, warn or disabled      | No         |
+	| Missing, company has other rules | No (warn) |
+	| Missing, no rules globally     | Legacy Healthcare Settings flag |
+	"""
 	catalogue = get_rule_catalogue(company)
 	row = catalogue.get(rule)
 	if row is not None:
 		return bool(row.enabled) and row.enforcement_mode == ENFORCEMENT_HARD_BLOCK
-	# Missing row for this company → warn default, never hard-block from a sibling company's catalogue
 	if _catalogue_configured_for_company(company) or _any_suitability_rules_exist():
 		return False
 	return _legacy_hard_block_enabled(rule)
@@ -346,8 +354,16 @@ def record_bed_allocation_audit(
 	).insert(ignore_permissions=True)
 
 
+def _whitelist_docname(value, label: str) -> str:
+	if not isinstance(value, str) or not value.strip():
+		frappe.throw(_("Invalid {0}.").format(label))
+	return value.strip()
+
+
 @frappe.whitelist()
 def preview_bed_suitability(inpatient_record: str, service_unit: str) -> list[dict]:
+	inpatient_record = _whitelist_docname(inpatient_record, _("Inpatient Record"))
+	service_unit = _whitelist_docname(service_unit, _("Service Unit"))
 	frappe.has_permission("Inpatient Record", "read", inpatient_record, throw=True)
 	doc = frappe.get_doc("Inpatient Record", inpatient_record)
 	return [asdict(finding) for finding in evaluate_bed_suitability(doc, service_unit)]
