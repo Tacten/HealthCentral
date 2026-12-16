@@ -28,7 +28,10 @@ frappe.ui.form.on("Patient Transport Request", {
 				frm.call("confirm_arrival_action").then(() => frm.reload_doc());
 			});
 		}
-		if (can_act && ["Requested", "In Transit", "Transport Complete"].includes(status)) {
+		if (
+			can_act &&
+			["Requested", "In Transit", "Transport Complete"].includes(status)
+		) {
 			frm.add_custom_button(__("Cancel"), () => {
 				frappe.prompt(
 					[
@@ -38,13 +41,13 @@ frappe.ui.form.on("Patient Transport Request", {
 							label: __("Reason"),
 						},
 					],
-					(values) => {
-						frm.call("cancel_transport_action", { cancellation_reason: values.cancellation_reason }).then(
-							() => frm.reload_doc()
-						);
+					values => {
+						frm.call("cancel_transport_action", {
+							cancellation_reason: values.cancellation_reason,
+						}).then(() => frm.reload_doc());
 					},
 					__("Cancel transport"),
-					__("Cancel")
+					__("Cancel"),
 				);
 			});
 		}
