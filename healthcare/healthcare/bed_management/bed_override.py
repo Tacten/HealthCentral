@@ -8,7 +8,7 @@ from frappe.utils import now_datetime
 from healthcare.healthcare.bed_management.bed_permissions import assert_may_override
 
 
-def record_bed_override(
+def insert_bed_override_log(
 	override_type: str,
 	reason: str,
 	*,
@@ -17,7 +17,6 @@ def record_bed_override(
 	service_unit: str | None = None,
 	detail: str | None = None,
 ) -> str:
-	assert_may_override(override_type, reason)
 	doc = frappe.get_doc(
 		{
 			"doctype": "Bed Management Override Log",
@@ -33,3 +32,23 @@ def record_bed_override(
 	)
 	doc.insert(ignore_permissions=True)
 	return doc.name
+
+
+def record_bed_override(
+	override_type: str,
+	reason: str,
+	*,
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+	service_unit: str | None = None,
+	detail: str | None = None,
+) -> str:
+	assert_may_override(override_type, reason)
+	return insert_bed_override_log(
+		override_type,
+		reason,
+		reference_doctype=reference_doctype,
+		reference_name=reference_name,
+		service_unit=service_unit,
+		detail=detail,
+	)

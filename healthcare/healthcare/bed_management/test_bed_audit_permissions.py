@@ -14,7 +14,7 @@ from healthcare.healthcare.bed_management.ward_scope import (
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.tests.test_chart_access import NURSE, TestChartAccess
-from healthcare.tests.test_ward_scope import OTHER_WARD, WARD
+from healthcare.tests.test_ward_scope import OTHER_WARD
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -83,6 +83,21 @@ class TestBedAuditPermissions(HealthcareTestSuite):
 			RESERVED, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
 		self.assertTrue(frappe.db.exists("Bed Management Override Log", {"service_unit": bed.name}))
+
+	def test_nurse_without_override_permission_is_denied(self):
+		bed = create_beds("_Test Nurse Override Deny")[0]
+		frappe.db.set_value("Healthcare Service Unit", bed.name, "operational_readiness", BLOCKED)
+		add_user_permission("Healthcare Service Unit", bed.name, NURSE, ignore_permissions=True)
+		frappe.clear_cache(user=NURSE)
+		frappe.set_user(NURSE)
+		self.assertRaises(
+			frappe.PermissionError,
+			transition_operational_readiness_with_override,
+			bed.name,
+			RESERVED,
+			"Attempt without override role",
+		)
+		frappe.set_user("Administrator")
 
 	def test_bed_admin_role_grants_permission(self):
 		user = "bed-admin-test@marleyhealth.io"

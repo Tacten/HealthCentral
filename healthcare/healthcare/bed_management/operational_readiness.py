@@ -431,12 +431,21 @@ def transition_operational_readiness_with_override(
 	override_reason: str,
 	reason: str | None = None,
 ) -> str:
-	from healthcare.healthcare.bed_management.bed_override import record_bed_override
-	from healthcare.healthcare.bed_management.bed_permissions import OVERRIDE_OPERATIONAL_READINESS
+	from healthcare.healthcare.bed_management.bed_override import insert_bed_override_log
+	from healthcare.healthcare.bed_management.bed_permissions import (
+		OVERRIDE_OPERATIONAL_READINESS,
+		assert_may_override,
+	)
 
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	from_state = doc.operational_readiness or VACANT
-	record_bed_override(
+	assert_may_override(OVERRIDE_OPERATIONAL_READINESS, override_reason)
+	frappe.flags.bed_management_override = True
+	try:
+		result = transition_operational_readiness(service_unit, new_state, reason)
+	finally:
+		frappe.flags.bed_management_override = False
+	insert_bed_override_log(
 		OVERRIDE_OPERATIONAL_READINESS,
 		override_reason,
 		service_unit=service_unit,
@@ -444,8 +453,4 @@ def transition_operational_readiness_with_override(
 		reference_name=service_unit,
 		detail=_("Operational readiness {0} → {1}").format(from_state, new_state),
 	)
-	frappe.flags.bed_management_override = True
-	try:
-		return transition_operational_readiness(service_unit, new_state, reason)
-	finally:
-		frappe.flags.bed_management_override = False
+	return result
