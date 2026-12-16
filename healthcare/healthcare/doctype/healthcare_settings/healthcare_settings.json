@@ -36,6 +36,8 @@
   "inpatient_settings_section",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
+  "bed_capacity_warning_threshold",
+  "bed_capacity_critical_threshold",
   "bed_reservation_enabled",
   "bed_reservation_grace_hours",
   "bed_post_discharge_cleaning_required",
@@ -51,6 +53,8 @@
   "allow_discharge_despite_pending_healthcare_services",
   "column_break_bkvx",
   "automatically_generate_billable",
+  "bed_capacity_warning_threshold",
+  "bed_capacity_critical_threshold",
   "do_not_bill_inpatient_encounters",
   "orders_tab",
   "default_intent",
@@ -440,6 +444,20 @@
    "fieldtype": "Table",
    "label": "Bed Override Permissions",
    "options": "Bed Override Permission"
+  },
+  {
+   "default": "85",
+   "description": "Ward or hospital occupancy at or above this percentage is shown as a warning on capacity reports.",
+   "fieldname": "bed_capacity_warning_threshold",
+   "fieldtype": "Percent",
+   "label": "Bed Capacity Warning Threshold"
+  },
+  {
+   "default": "95",
+   "description": "Occupancy at or above this percentage is shown as critical on capacity reports.",
+   "fieldname": "bed_capacity_critical_threshold",
+   "fieldtype": "Percent",
+   "label": "Bed Capacity Critical Threshold"
   },
   {
    "fieldname": "column_break_bed_mgmt",

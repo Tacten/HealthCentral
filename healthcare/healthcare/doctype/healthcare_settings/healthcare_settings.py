@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.core.doctype.sms_settings.sms_settings import send_sms
 from frappe.model.document import Document
+from frappe.utils import flt
 
 from healthcare.healthcare.doctype.medication_alert_log.medication_alert_log import (
 	ACTIONS,
@@ -49,6 +50,15 @@ class HealthcareSettings(Document):
 						title=_("Invalid Role"),
 					)
 
+	def validate_bed_capacity_thresholds(self):
+		warning = self.get("bed_capacity_warning_threshold") or 0
+		critical = self.get("bed_capacity_critical_threshold") or 0
+		if critical and warning and flt(critical) <= flt(warning):
+			frappe.throw(
+				_("Critical bed capacity threshold must be greater than the warning threshold."),
+				title=_("Invalid Threshold"),
+			)
+
 	def validate(self):
 		for key in [
 			"collect_registration_fee",
@@ -63,6 +73,7 @@ class HealthcareSettings(Document):
 		self.validate_medication_alert_severities()
 		self.validate_bed_event_notification_roles()
 		self.validate_bed_override_roles()
+		self.validate_bed_capacity_thresholds()
 
 		if self.collect_registration_fee:
 			if self.registration_fee <= 0:
