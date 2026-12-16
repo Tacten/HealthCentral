@@ -120,7 +120,9 @@ def create_transport_request(
 			"requested_on": now_datetime(),
 		}
 	)
-	doc.insert(ignore_permissions=True)
+	if not has_transport_permission(doc, ptype="create"):
+		frappe.throw(_("You cannot create this transport request."), frappe.PermissionError)
+	doc.insert()
 	return doc
 
 
@@ -147,10 +149,12 @@ def complete_transport(name: str) -> frappe.Document:
 	doc.save(ignore_permissions=True)
 	after = _occupancy_fingerprint(doc.inpatient_record)
 	if before != after:
+		frappe.db.rollback()
 		frappe.throw(
 			_("Transport completion must not change inpatient occupancy."),
 			title=_("Occupancy Guard"),
 		)
+	doc.reload()
 	return doc
 
 

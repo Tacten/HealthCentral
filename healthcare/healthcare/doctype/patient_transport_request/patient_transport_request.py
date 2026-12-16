@@ -8,13 +8,19 @@ from healthcare.healthcare.bed_management.patient_transport import (
 	cancel_transport,
 	complete_transport,
 	confirm_transport_arrival,
+	has_transport_permission,
 	start_transport,
 )
+from healthcare.healthcare.bed_management.ward_scope import assert_transport_scope
 
 
 class PatientTransportRequest(Document):
 	def validate(self):
 		if self.is_new():
+			frappe.has_permission("Inpatient Record", "write", self.inpatient_record, throw=True)
+			assert_transport_scope(self.origin_service_unit, self.destination_service_unit)
+			if not has_transport_permission(self, ptype="create"):
+				frappe.throw(_("You cannot create this transport request."), frappe.PermissionError)
 			return
 		previous = self.get_doc_before_save()
 		if not previous:
