@@ -40,6 +40,21 @@ def save_transport_lifecycle(doc) -> None:
 		frappe.flags.in_patient_transport_lifecycle = False
 
 
+def _save_lifecycle_without_occupancy_change(doc, apply) -> None:
+	"""Persist lifecycle field changes without altering inpatient occupancy."""
+	before = _occupancy_fingerprint(doc.inpatient_record)
+	apply(doc)
+	save_transport_lifecycle(doc)
+	after = _occupancy_fingerprint(doc.inpatient_record)
+	if before != after:
+		frappe.db.rollback()
+		frappe.throw(
+			_("This transport action must not change inpatient occupancy."),
+			title=_("Occupancy Guard"),
+		)
+	doc.reload()
+
+
 def transport_arrival_confirmation_required() -> bool:
 	return bool(frappe.db.get_single_value("Healthcare Settings", "require_transport_arrival_confirmation"))
 
@@ -64,8 +79,12 @@ def _occupancy_fingerprint(inpatient_record: str) -> tuple:
 	return open_rows, tuple(sorted(bed_status.items()))
 
 
-def assert_user_may_access_transport(doc) -> None:
+def assert_user_may_access_transport(doc, *, for_write: bool = False) -> None:
 	frappe.has_permission("Inpatient Record", "read", doc.inpatient_record, throw=True)
+	if for_write:
+		frappe.has_permission("Inpatient Record", "write", doc.inpatient_record, throw=True)
+		if not has_transport_permission(doc, ptype="write"):
+			frappe.throw(_("You cannot modify this transport request."), frappe.PermissionError)
 	assert_transport_scope(doc.origin_service_unit, doc.destination_service_unit)
 
 
@@ -145,40 +164,39 @@ def create_transport_request(
 
 
 def start_transport(name: str) -> frappe.Document:
+	name = _whitelist_docname(name, _("Patient Transport Request"))
 	doc = frappe.get_doc("Patient Transport Request", name)
-	assert_user_may_access_transport(doc)
+	assert_user_may_access_transport(doc, for_write=True)
 	if doc.status != STATUS_REQUESTED:
 		frappe.throw(_("Only requested transports can be started."))
-	doc.status = STATUS_IN_TRANSIT
-	save_transport_lifecycle(doc)
+
+	def apply(transport):
+		transport.status = STATUS_IN_TRANSIT
+
+	_save_lifecycle_without_occupancy_change(doc, apply)
 	return doc
 
 
 def complete_transport(name: str) -> frappe.Document:
+	name = _whitelist_docname(name, _("Patient Transport Request"))
 	doc = frappe.get_doc("Patient Transport Request", name)
-	assert_user_may_access_transport(doc)
+	assert_user_may_access_transport(doc, for_write=True)
 	if doc.status not in (STATUS_REQUESTED, STATUS_IN_TRANSIT):
 		frappe.throw(_("Transport is not in a state that can be completed."))
 
-	before = _occupancy_fingerprint(doc.inpatient_record)
-	doc.status = STATUS_TRANSPORT_COMPLETE
-	doc.transport_completed_by = frappe.session.user
-	doc.transport_completed_on = now_datetime()
-	save_transport_lifecycle(doc)
-	after = _occupancy_fingerprint(doc.inpatient_record)
-	if before != after:
-		frappe.db.rollback()
-		frappe.throw(
-			_("Transport completion must not change inpatient occupancy."),
-			title=_("Occupancy Guard"),
-		)
-	doc.reload()
+	def apply(transport):
+		transport.status = STATUS_TRANSPORT_COMPLETE
+		transport.transport_completed_by = frappe.session.user
+		transport.transport_completed_on = now_datetime()
+
+	_save_lifecycle_without_occupancy_change(doc, apply)
 	return doc
 
 
 def confirm_transport_arrival(name: str) -> frappe.Document:
+	name = _whitelist_docname(name, _("Patient Transport Request"))
 	doc = frappe.get_doc("Patient Transport Request", name)
-	assert_user_may_access_transport(doc)
+	assert_user_may_access_transport(doc, for_write=True)
 	if doc.status != STATUS_TRANSPORT_COMPLETE:
 		frappe.throw(_("Confirm arrival only after transport is marked complete."))
 	if not transport_arrival_confirmation_required():
@@ -186,21 +204,29 @@ def confirm_transport_arrival(name: str) -> frappe.Document:
 			_("Destination arrival confirmation is not enabled in Healthcare Settings."),
 			title=_("Not Configured"),
 		)
-	doc.status = STATUS_ARRIVAL_CONFIRMED
-	doc.arrival_confirmed_by = frappe.session.user
-	doc.arrival_confirmed_on = now_datetime()
-	save_transport_lifecycle(doc)
+
+	def apply(transport):
+		transport.status = STATUS_ARRIVAL_CONFIRMED
+		transport.arrival_confirmed_by = frappe.session.user
+		transport.arrival_confirmed_on = now_datetime()
+
+	_save_lifecycle_without_occupancy_change(doc, apply)
 	return doc
 
 
 def cancel_transport(name: str, reason: str | None = None) -> frappe.Document:
+	name = _whitelist_docname(name, _("Patient Transport Request"))
 	doc = frappe.get_doc("Patient Transport Request", name)
-	assert_user_may_access_transport(doc)
+	assert_user_may_access_transport(doc, for_write=True)
 	if doc.status in (STATUS_ARRIVAL_CONFIRMED, STATUS_CANCELLED):
 		frappe.throw(_("This transport request cannot be cancelled."))
-	doc.status = STATUS_CANCELLED
-	doc.cancellation_reason = (reason or "").strip() or None
-	save_transport_lifecycle(doc)
+	clean_reason = (reason or "").strip() or None
+
+	def apply(transport):
+		transport.status = STATUS_CANCELLED
+		transport.cancellation_reason = clean_reason
+
+	_save_lifecycle_without_occupancy_change(doc, apply)
 	return doc
 
 

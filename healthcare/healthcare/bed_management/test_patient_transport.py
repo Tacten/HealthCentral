@@ -159,3 +159,20 @@ class TestPatientTransport(HealthcareTestSuite):
 		)
 		frappe.set_user("Administrator")
 		frappe.db.delete("User Permission", {"user": NURSE})
+
+	def test_cancel_transport_does_not_change_occupancy(self):
+		ip = self._admitted_record()
+		occupancy_before = tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
+		request = create_transport_request(
+			ip.name,
+			self.ward_bed,
+			self.ot_unit,
+			movement_context=MOVEMENT_TRANSFER,
+		)
+		from healthcare.healthcare.bed_management.patient_transport import cancel_transport
+
+		cancel_transport(request.name, reason="No longer needed")
+		ip.reload()
+		self.assertEqual(
+			occupancy_before, tuple((row.service_unit, row.left) for row in ip.inpatient_occupancies)
+		)
