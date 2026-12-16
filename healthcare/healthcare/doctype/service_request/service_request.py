@@ -48,9 +48,14 @@ class ServiceRequest(ServiceRequestController):
 			frappe.db.set_value("Service Request", self.amended_from, "status", "revoked-Request Status")
 
 		if self.template_dt == "Observation Template" and self.template_dn:
-			self.sample_collection_required = frappe.db.get_value(
-				"Observation Template", self.template_dn, "sample_collection_required"
-			)
+			from healthcare.healthcare.utils import has_sample_required_component
+
+			if has_sample_required_component(self.template_dn):
+				self.sample_collection_required = 1
+			else:
+				self.sample_collection_required = frappe.db.get_value(
+					"Observation Template", self.template_dn, "sample_collection_required"
+				)
 
 	def set_order_details(self):
 		if not self.template_dt and not self.template_dn:
