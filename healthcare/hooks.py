@@ -105,13 +105,16 @@ after_migrate = "healthcare.after_migrate.execute_migrate"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
+permission_query_conditions = {
+	"Patient Transport Request": (
+		"healthcare.healthcare.bed_management.patient_transport.get_permission_query_conditions"
+	),
+}
+has_permission = {
+	"Patient Transport Request": (
+		"healthcare.healthcare.bed_management.patient_transport.has_transport_permission"
+	),
+}
 # has_permission = {
 # 	"*": "healthcare.permissions.check_permission",
 # }

@@ -1,0 +1,202 @@
+# Copyright (c) 2025, Tacten and contributors
+
+from __future__ import annotations
+
+import frappe
+from frappe import _
+from frappe.utils import now_datetime
+
+from healthcare.healthcare.api.nursing_common import WardScope
+from healthcare.healthcare.bed_management.ward_scope import assert_transport_scope, user_may_view_service_unit
+
+MOVEMENT_ADMIT = "Admit"
+MOVEMENT_TRANSFER = "Transfer"
+MOVEMENT_PROCEDURE = "Procedure"
+
+STATUS_REQUESTED = "Requested"
+STATUS_IN_TRANSIT = "In Transit"
+STATUS_TRANSPORT_COMPLETE = "Transport Complete"
+STATUS_ARRIVAL_CONFIRMED = "Arrival Confirmed"
+STATUS_CANCELLED = "Cancelled"
+
+OPEN_STATUSES = (STATUS_REQUESTED, STATUS_IN_TRANSIT, STATUS_TRANSPORT_COMPLETE)
+
+
+def transport_arrival_confirmation_required() -> bool:
+	return bool(frappe.db.get_single_value("Healthcare Settings", "require_transport_arrival_confirmation"))
+
+
+def _occupancy_fingerprint(inpatient_record: str) -> tuple:
+	ip = frappe.get_doc("Inpatient Record", inpatient_record)
+	open_rows = tuple(
+		(
+			row.service_unit,
+			int(row.left or 0),
+			str(row.check_out or ""),
+			int(row.transferred_for_procedure or 0),
+		)
+		for row in ip.inpatient_occupancies
+	)
+	bed_status = {}
+	for row in ip.inpatient_occupancies:
+		if not row.left:
+			bed_status[row.service_unit] = frappe.db.get_value(
+				"Healthcare Service Unit", row.service_unit, "occupancy_status"
+			)
+	return open_rows, tuple(sorted(bed_status.items()))
+
+
+def assert_user_may_access_transport(doc) -> None:
+	frappe.has_permission("Inpatient Record", "read", doc.inpatient_record, throw=True)
+	assert_transport_scope(doc.origin_service_unit, doc.destination_service_unit)
+
+
+def get_permission_query_conditions(user: str) -> str:
+	scope = WardScope(user)
+	if not scope.restricted():
+		return ""
+	units = list(scope.units())
+	if not units:
+		return "1=0"
+	escaped = ", ".join(frappe.db.escape(unit) for unit in units)
+	return (
+		f"(`tabPatient Transport Request`.origin_service_unit in ({escaped}) "
+		f"OR `tabPatient Transport Request`.destination_service_unit in ({escaped}))"
+	)
+
+
+def has_transport_permission(doc, ptype: str = "read", user: str | None = None) -> bool:
+	user = user or frappe.session.user
+	if isinstance(doc, str):
+		doc = frappe.get_doc("Patient Transport Request", doc)
+	if not frappe.has_permission("Inpatient Record", "read", doc.inpatient_record, user=user):
+		return False
+	if not WardScope(user).restricted():
+		return True
+	return user_may_view_service_unit(doc.origin_service_unit, user) or user_may_view_service_unit(
+		doc.destination_service_unit, user
+	)
+
+
+def active_ward_bed(inpatient_record) -> str | None:
+	for occupancy in inpatient_record.inpatient_occupancies:
+		if not occupancy.left and not occupancy.transferred_for_procedure:
+			return occupancy.service_unit
+	return None
+
+
+def create_transport_request(
+	inpatient_record,
+	origin_service_unit: str,
+	destination_service_unit: str,
+	*,
+	movement_context: str,
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+) -> frappe.Document:
+	if movement_context not in (MOVEMENT_ADMIT, MOVEMENT_TRANSFER, MOVEMENT_PROCEDURE):
+		frappe.throw(_("Invalid movement context."))
+
+	ip = frappe.get_doc("Inpatient Record", inpatient_record)
+	frappe.has_permission("Inpatient Record", "write", ip.name, throw=True)
+	assert_transport_scope(origin_service_unit, destination_service_unit)
+
+	if origin_service_unit == destination_service_unit:
+		frappe.throw(_("Origin and destination must differ."))
+
+	doc = frappe.get_doc(
+		{
+			"doctype": "Patient Transport Request",
+			"inpatient_record": ip.name,
+			"patient": ip.patient,
+			"company": ip.company,
+			"movement_context": movement_context,
+			"reference_doctype": reference_doctype,
+			"reference_name": reference_name,
+			"origin_service_unit": origin_service_unit,
+			"destination_service_unit": destination_service_unit,
+			"status": STATUS_REQUESTED,
+			"requested_by": frappe.session.user,
+			"requested_on": now_datetime(),
+		}
+	)
+	doc.insert(ignore_permissions=True)
+	return doc
+
+
+def start_transport(name: str) -> frappe.Document:
+	doc = frappe.get_doc("Patient Transport Request", name)
+	assert_user_may_access_transport(doc)
+	if doc.status != STATUS_REQUESTED:
+		frappe.throw(_("Only requested transports can be started."))
+	doc.status = STATUS_IN_TRANSIT
+	doc.save(ignore_permissions=True)
+	return doc
+
+
+def complete_transport(name: str) -> frappe.Document:
+	doc = frappe.get_doc("Patient Transport Request", name)
+	assert_user_may_access_transport(doc)
+	if doc.status not in (STATUS_REQUESTED, STATUS_IN_TRANSIT):
+		frappe.throw(_("Transport is not in a state that can be completed."))
+
+	before = _occupancy_fingerprint(doc.inpatient_record)
+	doc.status = STATUS_TRANSPORT_COMPLETE
+	doc.transport_completed_by = frappe.session.user
+	doc.transport_completed_on = now_datetime()
+	doc.save(ignore_permissions=True)
+	after = _occupancy_fingerprint(doc.inpatient_record)
+	if before != after:
+		frappe.throw(
+			_("Transport completion must not change inpatient occupancy."),
+			title=_("Occupancy Guard"),
+		)
+	return doc
+
+
+def confirm_transport_arrival(name: str) -> frappe.Document:
+	doc = frappe.get_doc("Patient Transport Request", name)
+	assert_user_may_access_transport(doc)
+	if doc.status != STATUS_TRANSPORT_COMPLETE:
+		frappe.throw(_("Confirm arrival only after transport is marked complete."))
+	if not transport_arrival_confirmation_required():
+		frappe.throw(
+			_("Destination arrival confirmation is not enabled in Healthcare Settings."),
+			title=_("Not Configured"),
+		)
+	doc.status = STATUS_ARRIVAL_CONFIRMED
+	doc.arrival_confirmed_by = frappe.session.user
+	doc.arrival_confirmed_on = now_datetime()
+	doc.save(ignore_permissions=True)
+	return doc
+
+
+def cancel_transport(name: str, reason: str | None = None) -> frappe.Document:
+	doc = frappe.get_doc("Patient Transport Request", name)
+	assert_user_may_access_transport(doc)
+	if doc.status in (STATUS_ARRIVAL_CONFIRMED, STATUS_CANCELLED):
+		frappe.throw(_("This transport request cannot be cancelled."))
+	doc.status = STATUS_CANCELLED
+	doc.cancellation_reason = (reason or "").strip() or None
+	doc.save(ignore_permissions=True)
+	return doc
+
+
+@frappe.whitelist()
+def create_patient_transport(
+	inpatient_record: str,
+	origin_service_unit: str,
+	destination_service_unit: str,
+	movement_context: str,
+	reference_doctype: str | None = None,
+	reference_name: str | None = None,
+):
+	doc = create_transport_request(
+		inpatient_record,
+		origin_service_unit,
+		destination_service_unit,
+		movement_context=movement_context,
+		reference_doctype=reference_doctype,
+		reference_name=reference_name,
+	)
+	return doc.name
