@@ -1,5 +1,7 @@
 # Copyright (c) 2025, Tacten and contributors
 
+from unittest.mock import patch
+
 import frappe
 from frappe.permissions import add_user_permission
 from frappe.utils import add_to_date, get_datetime, getdate, now_datetime
@@ -9,15 +11,18 @@ from healthcare.healthcare.bed_management.bed_capacity import (
 	THRESHOLD_OK,
 	THRESHOLD_WARNING,
 	CapacityThresholds,
+	_pending_discharges_in_scope,
 	basic_capacity_projection,
 	build_capacity_planning,
 	classify_occupancy_rate,
 	daily_occupancy_rates,
+	get_capacity_thresholds,
 	identify_peak_periods,
 	ward_capacity_summaries,
 )
 from healthcare.healthcare.bed_management.bed_kpi import (
 	compute_bed_occupancy_rate,
+	load_inpatient_occupancy_intervals,
 	physically_occupied_bed_names_at,
 )
 from healthcare.healthcare.bed_management.ward_report_scope import beds_in_ward_subtree
@@ -98,11 +103,13 @@ class TestBedCapacity(HealthcareTestSuite):
 		self.assertIn("threshold_status", proj)
 		self.assertIn("capacity_surplus_beds", proj)
 
-	def test_hospital_summary_matches_scoped_beds(self):
-		create_beds("_Test Cap Hospital", count=2)
-		plan = build_capacity_planning()
+	def test_hospital_summary_matches_ward_scope(self):
+		ward = "_Test Cap Hospital Ward"
+		create_beds(ward, count=2)
+		plan = build_capacity_planning(ward=ward, company="_Test Company")
 		summary = plan["hospital_summary"]
-		self.assertEqual(summary["total_beds"], len(plan["beds"]))
+		self.assertEqual(2, summary["total_beds"])
+		self.assertEqual(2, len(plan["beds"]))
 
 	def test_build_capacity_planning_respects_ward_scope(self):
 		ward = "_Test Cap Scope A"
@@ -122,6 +129,54 @@ class TestBedCapacity(HealthcareTestSuite):
 		frappe.set_user("Administrator")
 		frappe.db.delete("User Permission", {"user": NURSE})
 		self.assertNotIn(out_bed, plan["beds"])
+
+	def test_daily_trend_loads_intervals_once(self):
+		bed = create_beds("_Test Cap Interval Once")[0].name
+		today = getdate()
+		from_date = add_to_date(today, days=-2)
+		original_loader = load_inpatient_occupancy_intervals
+		call_count = {"n": 0}
+
+		def counting_loader(beds):
+			call_count["n"] += 1
+			return original_loader(beds)
+
+		with patch(
+			"healthcare.healthcare.bed_management.bed_capacity.load_inpatient_occupancy_intervals",
+			counting_loader,
+		):
+			rows = daily_occupancy_rates([bed], from_date, today)
+		self.assertEqual(3, len(rows))
+		self.assertEqual(1, call_count["n"])
+
+	def test_pending_discharges_include_missing_expected_discharge(self):
+		bed = create_beds("_Test Cap Disch No Date")[0].name
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed, now_datetime())
+		ip_record.status = "Discharge Scheduled"
+		ip_record.expected_discharge = None
+		ip_record.save(ignore_permissions=True)
+		horizon = add_to_date(getdate(), days=7)
+		self.assertEqual(1, _pending_discharges_in_scope([bed], getdate(horizon)))
+
+	def test_get_capacity_thresholds_allows_zero_warning(self):
+		settings = frappe.get_single("Healthcare Settings")
+		original_warning = settings.bed_capacity_warning_threshold
+		original_critical = settings.bed_capacity_critical_threshold
+		try:
+			settings.bed_capacity_warning_threshold = 0
+			settings.bed_capacity_critical_threshold = 50
+			settings.save(ignore_permissions=True)
+			thresholds = get_capacity_thresholds()
+			self.assertEqual(0, thresholds.warning)
+			self.assertEqual(50, thresholds.critical)
+		finally:
+			settings.bed_capacity_warning_threshold = original_warning
+			settings.bed_capacity_critical_threshold = original_critical
+			settings.save(ignore_permissions=True)
 
 	def test_healthcare_settings_rejects_invalid_threshold_order(self):
 		settings = frappe.get_single("Healthcare Settings")

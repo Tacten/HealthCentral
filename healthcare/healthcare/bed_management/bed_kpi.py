@@ -112,30 +112,48 @@ def physically_occupied_bed_names(bed_names: list[str]) -> set[str]:
 	)
 
 
-def physically_occupied_bed_names_at(bed_names: list[str], moment: datetime) -> set[str]:
-	"""Physical occupancy at a point in time (same rules as BM-E13 numerator)."""
+def load_inpatient_occupancy_intervals(bed_names: list[str]) -> list[dict]:
 	if not bed_names:
-		return set()
-	intervals = frappe.get_all(
+		return []
+	return frappe.get_all(
 		"Inpatient Occupancy",
 		filters={"service_unit": ["in", bed_names]},
 		fields=["service_unit", "check_in", "check_out", "left"],
 	)
+
+
+def _interval_covers_moment(row, moment: datetime) -> bool:
+	check_in = get_datetime(row.check_in) if row.check_in else None
+	if not check_in or check_in > moment:
+		return False
+	if not row.left:
+		return True
+	check_out = get_datetime(row.check_out) if row.check_out else None
+	if not check_out:
+		return False
+	return check_out > moment
+
+
+def physically_occupied_bed_names_at(
+	bed_names: list[str],
+	moment: datetime,
+	*,
+	intervals: list[dict] | None = None,
+) -> set[str]:
+	"""Physical occupancy at a point in time (same rules as BM-E13 numerator)."""
+	if not bed_names:
+		return set()
+	if intervals is None:
+		intervals = load_inpatient_occupancy_intervals(bed_names)
 	occupied: set[str] = set()
 	moment = get_datetime(moment)
 	for bed in bed_names:
 		for row in intervals:
 			if row.service_unit != bed:
 				continue
-			check_in = get_datetime(row.check_in) if row.check_in else None
-			if not check_in or check_in > moment:
-				continue
-			if row.left:
-				check_out = get_datetime(row.check_out) if row.check_out else None
-				if check_out and check_out <= moment:
-					continue
-			occupied.add(bed)
-			break
+			if _interval_covers_moment(row, moment):
+				occupied.add(bed)
+				break
 	return occupied
 
 

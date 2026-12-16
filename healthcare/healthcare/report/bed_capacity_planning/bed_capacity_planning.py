@@ -5,6 +5,13 @@ from frappe.utils import getdate
 
 from healthcare.healthcare.bed_management.bed_capacity import build_capacity_planning
 
+_EMPTY_METRIC = {
+	"total_beds": "",
+	"occupied_beds": "",
+	"occupancy_rate": "",
+	"balance_beds": "",
+}
+
 
 def execute(filters=None):
 	filters = filters or {}
@@ -23,11 +30,8 @@ def execute(filters=None):
 			"section": _("Report notes"),
 			"ward": "",
 			"period_label": "",
-			"total_beds": "",
-			"occupied_beds": "",
-			"occupancy_rate": "",
-			"threshold_status": "",
 			"detail": f"{plan['peak_period_help']}\n\n{plan['demand_capacity_row_help']}",
+			**_EMPTY_METRIC,
 		}
 	)
 
@@ -40,6 +44,7 @@ def execute(filters=None):
 			"total_beds": hospital["total_beds"],
 			"occupied_beds": hospital["occupied_beds"],
 			"occupancy_rate": hospital["occupancy_rate"],
+			"balance_beds": "",
 			"threshold_status": hospital["threshold_status"],
 			"detail": "",
 		}
@@ -54,6 +59,7 @@ def execute(filters=None):
 				"total_beds": summary["total_beds"],
 				"occupied_beds": summary["occupied_beds"],
 				"occupancy_rate": summary["occupancy_rate"],
+				"balance_beds": "",
 				"threshold_status": summary["threshold_status"],
 				"detail": "",
 			}
@@ -68,6 +74,7 @@ def execute(filters=None):
 				"total_beds": day_row["total_beds"],
 				"occupied_beds": day_row["occupied_beds"],
 				"occupancy_rate": day_row["occupancy_rate"],
+				"balance_beds": "",
 				"threshold_status": day_row["threshold_status"],
 				"detail": _("Peak day") if day_row["is_peak_day"] else "",
 			}
@@ -82,6 +89,7 @@ def execute(filters=None):
 				"total_beds": "",
 				"occupied_beds": "",
 				"occupancy_rate": peak["peak_max_occupancy_rate"],
+				"balance_beds": "",
 				"threshold_status": _("Peak"),
 				"detail": "",
 			}
@@ -95,10 +103,11 @@ def execute(filters=None):
 			"period_label": _("+{0} days").format(proj["projection_horizon_days"]),
 			"total_beds": proj["vacant_beds"],
 			"occupied_beds": proj["net_scheduled_demand"],
-			"occupancy_rate": proj["capacity_surplus_beds"],
+			"occupancy_rate": "",
+			"balance_beds": proj["capacity_surplus_beds"],
 			"threshold_status": _("Surplus beds") if proj["capacity_surplus_beds"] >= 0 else _("Shortfall"),
 			"detail": _(
-				"Vacant beds minus net scheduled admissions (expected admissions − expected discharges)."
+				"Vacant beds minus net scheduled demand (expected admissions minus expected discharges)."
 			),
 		}
 	)
@@ -110,6 +119,7 @@ def execute(filters=None):
 			"total_beds": proj["pending_admissions"],
 			"occupied_beds": "",
 			"occupancy_rate": "",
+			"balance_beds": "",
 			"threshold_status": "",
 			"detail": _("Admission Scheduled in scope with scheduled date in projection window."),
 		}
@@ -122,8 +132,11 @@ def execute(filters=None):
 			"total_beds": proj["pending_discharges"],
 			"occupied_beds": "",
 			"occupancy_rate": "",
+			"balance_beds": "",
 			"threshold_status": "",
-			"detail": _("Discharge Scheduled for patients occupying scoped beds."),
+			"detail": _(
+				"Discharge Scheduled for scoped inpatients; includes rows without expected_discharge."
+			),
 		}
 	)
 	rows.append(
@@ -134,6 +147,7 @@ def execute(filters=None):
 			"total_beds": proj["total_beds"],
 			"occupied_beds": proj["projected_occupied_beds"],
 			"occupancy_rate": proj["projected_occupancy_rate"],
+			"balance_beds": "",
 			"threshold_status": proj["threshold_status"],
 			"detail": proj["assumptions"],
 		}
@@ -150,6 +164,7 @@ def get_columns():
 		{"fieldname": "total_beds", "label": _("Total Beds"), "fieldtype": "Int", "width": 90},
 		{"fieldname": "occupied_beds", "label": _("Occupied"), "fieldtype": "Int", "width": 90},
 		{"fieldname": "occupancy_rate", "label": _("Occupancy %"), "fieldtype": "Float", "width": 100},
+		{"fieldname": "balance_beds", "label": _("Balance (beds)"), "fieldtype": "Int", "width": 100},
 		{"fieldname": "threshold_status", "label": _("Threshold"), "fieldtype": "Data", "width": 90},
 		{"fieldname": "detail", "label": _("Notes / Assumptions"), "fieldtype": "Small Text", "width": 280},
 	]
