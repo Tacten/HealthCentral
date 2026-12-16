@@ -19,6 +19,8 @@
   "occupancy_status",
   "operational_readiness",
   "operational_readiness_change_reason",
+  "bed_reserved_until",
+  "bed_reserved_for_patient",
   "column_break_9",
   "company",
   "warehouse",
@@ -144,6 +146,22 @@
    "fieldname": "operational_readiness_change_reason",
    "fieldtype": "Small Text",
    "label": "Operational Readiness Reason",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "eval:doc.operational_readiness == 'Reserved'",
+   "fieldname": "bed_reserved_until",
+   "fieldtype": "Datetime",
+   "label": "Reserved Until",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "eval:doc.operational_readiness == 'Reserved'",
+   "description": "Optional; included in notifications only when the recipient may read the patient chart.",
+   "fieldname": "bed_reserved_for_patient",
+   "fieldtype": "Link",
+   "label": "Reserved For Patient",
+   "options": "Patient",
    "permlevel": 1
   },
   {

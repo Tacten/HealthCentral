@@ -10,7 +10,12 @@ from frappe.contacts.address_and_contact import load_address_and_contact
 from frappe.utils import cint, cstr
 from frappe.utils.nestedset import NestedSet
 
+from healthcare.healthcare.bed_management.bed_event_notifications import (
+	ensure_reserved_until,
+	notify_operational_readiness_change,
+)
 from healthcare.healthcare.bed_management.operational_readiness import (
+	RESERVED,
 	VACANT,
 	record_status_history,
 	validate_operational_readiness_update,
@@ -105,6 +110,12 @@ class HealthcareServiceUnit(NestedSet):
 		if old_state == new_state:
 			return
 
+		if new_state != RESERVED:
+			self.bed_reserved_until = None
+			self.bed_reserved_for_patient = None
+		else:
+			ensure_reserved_until(self)
+
 		reason = (
 			getattr(self.flags, "transition_reason", None) or self.operational_readiness_change_reason or ""
 		).strip()
@@ -136,6 +147,7 @@ class HealthcareServiceUnit(NestedSet):
 			new_state,
 			reason=getattr(self.flags, "transition_reason", None),
 		)
+		notify_operational_readiness_change(self.name, old_state, new_state)
 		if self.operational_readiness_change_reason:
 			frappe.db.set_value(
 				"Healthcare Service Unit",

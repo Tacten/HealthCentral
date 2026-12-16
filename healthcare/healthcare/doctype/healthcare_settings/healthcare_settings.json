@@ -41,6 +41,10 @@
   "do_not_bill_inpatient_encounters",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
+  "bed_reservation_default_hours",
+  "column_break_bed_notif",
+  "bed_event_notifications_section",
+  "bed_event_notification_settings",
   "orders_tab",
   "default_intent",
   "column_break_1oy0",
@@ -366,6 +370,28 @@
    "fieldname": "bed_restrict_allocatable_to_vacant",
    "fieldtype": "Check",
    "label": "Restrict Allocatable Beds to Vacant Only"
+  },
+  {
+   "default": "24",
+   "description": "Default reservation window when a bed is marked Reserved without an explicit end time.",
+   "fieldname": "bed_reservation_default_hours",
+   "fieldtype": "Int",
+   "label": "Default Bed Reservation Hours"
+  },
+  {
+   "fieldname": "column_break_bed_notif",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bed_event_notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Event Notifications"
+  },
+  {
+   "fieldname": "bed_event_notification_settings",
+   "fieldtype": "Table",
+   "label": "Bed Event Notifications",
+   "options": "Bed Event Notification Setting"
   },
   {
    "fieldname": "column_break_bed_mgmt",
