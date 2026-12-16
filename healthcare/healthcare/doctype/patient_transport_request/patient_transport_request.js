@@ -32,7 +32,9 @@ frappe.ui.form.on("Patient Transport Request", {
 				.then(required => {
 					if (required) {
 						frm.add_custom_button(__("Confirm Arrival"), () => {
-							frm.call("confirm_arrival_action").then(() => frm.reload_doc());
+							frm.call("confirm_arrival_action").then(() =>
+								frm.reload_doc(),
+							);
 						});
 					}
 				});
