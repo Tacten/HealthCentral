@@ -96,7 +96,7 @@ def validate_transition_reason(from_state: str, to_state: str, reason: str | Non
 def validate_state_for_physical_occupancy(service_unit: str, state: str) -> None:
 	if state not in VACANT_READY:
 		return
-	if has_active_physical_occupancy(service_unit):
+	if bed_has_active_assignment(service_unit):
 		frappe.throw(
 			_(
 				"Cannot set operational readiness to {0} while a patient is physically present in this bed."
@@ -141,11 +141,92 @@ def has_active_physical_occupancy(service_unit: str) -> bool:
 	)
 
 
+def has_active_emergency_occupancy(service_unit: str) -> bool:
+	return bool(
+		frappe.db.exists(
+			"Emergency Occupancy",
+			{"service_unit": service_unit, "left": 0, "parenttype": "Emergency Record"},
+		)
+	)
+
+
+def bed_has_active_assignment(service_unit: str, *, occupancy_status: str | None = None) -> bool:
+	if occupancy_status is None:
+		occupancy_status = frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status")
+	if occupancy_status == "Occupied":
+		return True
+	if has_active_physical_occupancy(service_unit):
+		return True
+	return has_active_emergency_occupancy(service_unit)
+
+
 def is_operational_state_allocatable(state: str) -> bool:
 	return state in get_allocatable_operational_states()
 
 
-def is_bed_in_open_allocatable_pool(service_unit: str, *, operational_state: str | None = None) -> bool:
+def _throw_bed_not_allocatable(
+	service_unit: str, operational_state: str, *, occupancy_status: str | None = None
+) -> None:
+	if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
+		frappe.throw(
+			_(
+				"Service Unit {0} is already occupied by another patient. Please choose a different bed."
+			).format(frappe.bold(service_unit)),
+			title=_("Bed Occupied"),
+		)
+
+	if operational_state in {CLEANING, MAINTENANCE, BLOCKED} or operational_state in PROTECTED_STATES:
+		frappe.throw(
+			_("Service Unit {0} is not available for allocation (operational readiness: {1}).").format(
+				frappe.bold(service_unit), frappe.bold(operational_state)
+			),
+			title=_("Bed Not Available"),
+		)
+
+	if not is_operational_state_allocatable(operational_state):
+		frappe.throw(
+			_(
+				"Service Unit {0} is not in an allocatable operational state ({1}) per Healthcare Settings."
+			).format(frappe.bold(service_unit), frappe.bold(operational_state)),
+			title=_("Bed Not Allocatable"),
+		)
+
+	frappe.throw(
+		_("Service Unit {0} cannot be allocated.").format(frappe.bold(service_unit)),
+		title=_("Bed Not Allocatable"),
+	)
+
+
+def assert_service_unit_allocatable_for_admission(service_unit: str) -> None:
+	"""Lock the bed row and reject admit/transfer when not in the open allocatable pool."""
+	bed = frappe.db.get_value(
+		"Healthcare Service Unit",
+		service_unit,
+		["name", "inpatient_occupancy", "operational_readiness", "occupancy_status"],
+		as_dict=True,
+		for_update=True,
+	)
+	if not bed or not bed.inpatient_occupancy:
+		frappe.throw(
+			_("Service Unit {0} is not an inpatient bed.").format(frappe.bold(service_unit)),
+			title=_("Invalid Bed"),
+		)
+
+	operational_state = bed.operational_readiness or VACANT
+	if not is_bed_in_open_allocatable_pool(
+		service_unit,
+		operational_state=operational_state,
+		occupancy_status=bed.occupancy_status,
+	):
+		_throw_bed_not_allocatable(service_unit, operational_state, occupancy_status=bed.occupancy_status)
+
+
+def is_bed_in_open_allocatable_pool(
+	service_unit: str,
+	*,
+	operational_state: str | None = None,
+	occupancy_status: str | None = None,
+) -> bool:
 	if not is_inpatient_bed(service_unit):
 		return False
 
@@ -163,7 +244,7 @@ def is_bed_in_open_allocatable_pool(service_unit: str, *, operational_state: str
 	if not is_operational_state_allocatable(operational_state):
 		return False
 
-	if has_active_physical_occupancy(service_unit):
+	if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
 		return False
 
 	return True
