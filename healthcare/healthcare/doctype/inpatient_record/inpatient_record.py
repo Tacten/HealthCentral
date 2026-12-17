@@ -120,24 +120,8 @@ class InpatientRecord(Document):
 			frappe.throw(msg)
 
 	@frappe.whitelist()
-	def admit(
-		self,
-		service_unit,
-		check_in,
-		expected_discharge=None,
-		currency=None,
-		price_list=None,
-		suitability_override_reason=None,
-	):
-		admit_patient(
-			self,
-			service_unit,
-			check_in,
-			expected_discharge,
-			currency,
-			price_list,
-			suitability_override_reason=suitability_override_reason,
-		)
+	def admit(self, service_unit, check_in, expected_discharge=None, currency=None, price_list=None):
+		admit_patient(self, service_unit, check_in, expected_discharge, currency, price_list)
 		create_orders_from_treatment_counselling(self)
 
 	@frappe.whitelist()
@@ -145,52 +129,11 @@ class InpatientRecord(Document):
 		discharge_patient(self)
 
 	@frappe.whitelist()
-	def transfer(
-		self,
-		service_unit,
-		check_in,
-		leave_from=None,
-		txred=0,
-		suitability_override_reason=None,
-		transfer_reason=None,
-	):
-		if txred:
-			from healthcare.healthcare.bed_management.transfer_approval import (
-				active_ward_bed,
-				record_procedure_transfer_history,
-			)
-
-			if service_unit:
-				_assert_procedure_transfer_destination(service_unit)
-			ward_bed = active_ward_bed(self)
-			if service_unit:
-				transfer_patient(
-					self,
-					service_unit,
-					check_in,
-					txred,
-					suitability_override_reason=suitability_override_reason,
-				)
-			if service_unit and ward_bed:
-				record_procedure_transfer_history(
-					self,
-					ward_bed,
-					service_unit,
-					check_in,
-					transfer_reason=transfer_reason,
-				)
-			return
-
-		from healthcare.healthcare.bed_management.transfer_approval import process_patient_transfer
-
-		return process_patient_transfer(
-			self,
-			service_unit,
-			check_in,
-			leave_from,
-			transfer_reason=transfer_reason,
-			suitability_override_reason=suitability_override_reason,
-		)
+	def transfer(self, service_unit, check_in, leave_from=None, txred=0):
+		if leave_from:
+			patient_leave_service_unit(self, check_in, leave_from)
+		if service_unit:
+			transfer_patient(self, service_unit, check_in, txred)
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
@@ -522,9 +465,13 @@ def service_unit_occupied_by_other_patients(service_unit: str, inpatient_record_
 	)
 
 
-def check_out_inpatient(inpatient_record):
+def check_out_inpatient(inpatient_record, *, apply_post_discharge_readiness: bool = False):
 	if not inpatient_record.inpatient_occupancies:
 		return
+
+	from healthcare.healthcare.bed_management.post_discharge_readiness import (
+		set_operational_readiness_after_discharge,
+	)
 
 	checked_out_units: list[str] = []
 	for inpatient_occupancy in inpatient_record.inpatient_occupancies:
@@ -533,10 +480,16 @@ def check_out_inpatient(inpatient_record):
 			inpatient_occupancy.check_out = inpatient_occupancy.check_out or now_datetime()
 			checked_out_units.append(inpatient_occupancy.service_unit)
 
+	inpatient_record.save(ignore_permissions=True)
+
 	for service_unit in checked_out_units:
 		if service_unit_occupied_by_other_patients(service_unit, inpatient_record.name):
 			continue
 		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
+		if apply_post_discharge_readiness:
+			set_operational_readiness_after_discharge(
+				service_unit, inpatient_record=inpatient_record.name
+			)
 
 
 def discharge_patient(inpatient_record):
@@ -546,7 +499,7 @@ def discharge_patient(inpatient_record):
 
 	validate_incomplete_service_requests(inpatient_record)
 
-	check_out_inpatient(inpatient_record)
+	check_out_inpatient(inpatient_record, apply_post_discharge_readiness=True)
 	inpatient_record.discharge_datetime = now_datetime()
 	inpatient_record.status = "Discharged"
 
@@ -691,13 +644,7 @@ def get_unbilled_inpatient_docs(doc, inpatient_record):
 
 
 def admit_patient(
-	inpatient_record,
-	service_unit,
-	check_in,
-	expected_discharge=None,
-	currency=None,
-	price_list=None,
-	suitability_override_reason=None,
+	inpatient_record, service_unit, check_in, expected_discharge=None, currency=None, price_list=None
 ):
 	validate_nursing_tasks(inpatient_record)
 
@@ -708,13 +655,7 @@ def admit_patient(
 	inpatient_record.price_list = price_list
 
 	inpatient_record.set("inpatient_occupancies", [])
-	transfer_patient(
-		inpatient_record,
-		service_unit,
-		check_in,
-		suitability_override_reason=suitability_override_reason,
-		allocation_action="Admit",
-	)
+	transfer_patient(inpatient_record, service_unit, check_in)
 
 	frappe.db.set_value(
 		"Patient",
@@ -723,80 +664,78 @@ def admit_patient(
 	)
 
 
-def transfer_patient(
-	inpatient_record,
-	service_unit,
-	check_in,
-	txred=0,
-	suitability_override_reason=None,
-	allocation_action="Transfer",
-):
-	if any(
+def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
+	from healthcare.healthcare.bed_management.procedure_hold import (
+		apply_held_for_return_on_home_beds,
+		complete_procedure_reassignment,
+		complete_procedure_return_to_home,
+		held_home_beds_for_record,
+		open_home_bed_service_units,
+		open_procedure_service_units,
+		release_held_home_beds_after_vacate,
+		vacate_procedure_units_if_clear,
+	)
+
+	home_beds = open_home_bed_service_units(inpatient_record)
+	procedure_context = bool(open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record))
+	held_homes_to_release: list[str] = []
+	units_to_vacate_after_save: list[str] = []
+
+	if procedure_context and not txred:
+		if service_unit in home_beds:
+			closed_units = complete_procedure_return_to_home(inpatient_record, service_unit, check_in)
+			inpatient_record.save(ignore_permissions=True)
+			vacate_procedure_units_if_clear(closed_units, inpatient_record.name)
+			return
+
+		closed_procedure_units, held_homes_to_release = complete_procedure_reassignment(
+			inpatient_record, check_in
+		)
+		units_to_vacate_after_save = closed_procedure_units + held_homes_to_release
+	elif any(
 		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
 		for inpat_occup in inpatient_record.inpatient_occupancies
 	):
+		from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
+
+		complete_reservations_for_admission(inpatient_record.patient, service_unit)
 		return
 
-	assert_service_unit_allocatable_for_admission(service_unit)
-
-	from healthcare.healthcare.bed_management.bed_suitability import (
-		enforce_bed_suitability,
-		evaluate_bed_suitability,
-		record_bed_allocation_audit,
-	)
-
-	findings = evaluate_bed_suitability(inpatient_record, service_unit)
-	enforce_bed_suitability(
-		inpatient_record,
-		service_unit,
-		action=allocation_action,
-		suitability_override_reason=suitability_override_reason,
-	)
+	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
 
 	if not txred:
 		for inpat_occup in inpatient_record.inpatient_occupancies:
 			if inpat_occup.transferred_for_procedure == 0 and inpat_occup.left == 0:
 				inpat_occup.left = 1
 
+	if txred:
+		apply_held_for_return_on_home_beds(inpatient_record)
+
 	item_line = inpatient_record.append("inpatient_occupancies", {})
 	item_line.service_unit = service_unit
 	item_line.check_in = check_in
 	if txred:
 		item_line.transferred_for_procedure = 1
-		for inpat_occup in inpatient_record.inpatient_occupancies:
-			if not inpat_occup.left and not inpat_occup.transferred_for_procedure:
-				from healthcare.healthcare.bed_management.operational_readiness import (
-					apply_procedure_home_bed_hold,
-				)
-
-				apply_procedure_home_bed_hold(inpat_occup.service_unit)
-				break
 
 	inpatient_record.save(ignore_permissions=True)
 
-	frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
-
-	record_bed_allocation_audit(
-		inpatient_record,
-		service_unit,
-		action=allocation_action,
-		findings=findings,
-		suitability_override_reason=suitability_override_reason,
-	)
-
-
-def _assert_procedure_transfer_destination(service_unit: str) -> None:
-	unit_type = frappe.db.get_value("Healthcare Service Unit", service_unit, "service_unit_type")
-	is_ot = frappe.db.get_value("Healthcare Service Unit Type", unit_type, "is_ot") if unit_type else None
-	if not is_ot:
-		frappe.throw(
-			_("Procedure transfers require an OT or procedure service unit as the destination."),
-			title=_("Invalid Procedure Transfer"),
+	if units_to_vacate_after_save:
+		vacate_procedure_units_if_clear(units_to_vacate_after_save, inpatient_record.name)
+	if held_homes_to_release:
+		release_held_home_beds_after_vacate(
+			held_homes_to_release,
+			reason=_("Home bed hold released after reassignment from procedure."),
+			inpatient_record=inpatient_record.name,
 		)
+
+	from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
+
+	complete_reservations_for_admission(inpatient_record.patient, service_unit)
+
+	frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
 
 
 def patient_leave_service_unit(inpatient_record, check_out, leave_from):
-	released_holds: list[str] = []
 	if inpatient_record.inpatient_occupancies:
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1 and inpatient_occupancy.service_unit == leave_from:
@@ -805,13 +744,51 @@ def patient_leave_service_unit(inpatient_record, check_out, leave_from):
 				frappe.db.set_value(
 					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
 				)
-				released_holds.append(inpatient_occupancy.service_unit)
 	inpatient_record.save(ignore_permissions=True)
-	if released_holds:
-		from healthcare.healthcare.bed_management.operational_readiness import clear_procedure_home_bed_hold
 
-		for service_unit in released_holds:
-			clear_procedure_home_bed_hold(service_unit)
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def query_allocatable_service_units_for_admission(
+	doctype: str | None,
+	txt: str,
+	searchfield: str | None,
+	start: int,
+	page_len: int,
+	filters: dict | None,
+):
+	"""Link query for admit/transfer beds in the open allocatable pool for this patient."""
+	from healthcare.healthcare.bed_management.operational_readiness import is_bed_in_open_allocatable_pool
+
+	filters = filters or {}
+	patient = filters.get("patient")
+	if not patient:
+		return []
+
+	hsu = frappe.qb.DocType("Healthcare Service Unit")
+	query = (
+		frappe.qb.from_(hsu)
+		.select(hsu.name)
+		.where(hsu.is_group == 0)
+		.where(hsu.inpatient_occupancy == 1)
+	)
+
+	if filters.get("company"):
+		query = query.where(hsu.company == filters["company"])
+	if filters.get("service_unit_type"):
+		query = query.where(hsu.service_unit_type == filters["service_unit_type"])
+
+	if txt:
+		query = query.where(hsu.name.like(f"%{txt}%"))
+
+	candidates = [row[0] for row in query.run()]
+	matches = [
+		name
+		for name in candidates
+		if is_bed_in_open_allocatable_pool(name, patient=patient)
+	]
+	matches.sort()
+	return [[name] for name in matches[start : start + page_len]]
 
 
 @frappe.whitelist()

@@ -9,6 +9,15 @@ from frappe.utils import get_datetime, now_datetime
 
 
 def billing_cutoff_from_invoice_item(invoice_item) -> datetime:
+	reference_dn = invoice_item and (invoice_item.get("reference_dn") or invoice_item.get("reference_name"))
+	if reference_dn and invoice_item.get("reference_dt") == "Inpatient Occupancy":
+		billing_time = frappe.db.get_value(
+			"Inpatient Occupancy",
+			reference_dn,
+			"scheduled_billing_time",
+		)
+		if billing_time:
+			return get_datetime(billing_time)
 	if invoice_item and invoice_item.get("name"):
 		creation = frappe.db.get_value("Sales Invoice Item", invoice_item.name, "creation")
 		if creation:
