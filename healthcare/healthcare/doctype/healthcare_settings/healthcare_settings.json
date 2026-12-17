@@ -44,15 +44,6 @@
   "bed_reservation_enabled",
   "bed_reservation_grace_hours",
   "bed_post_discharge_cleaning_required",
-  "transfer_approval_mode",
-  "transfer_approval_wards",
-  "require_transfer_arrival_confirmation",
-  "require_transfer_reason",
-  "bed_suitability_hard_block_gender",
-  "bed_suitability_hard_block_isolation",
-  "bed_suitability_hard_block_care_level",
-  "discharge_barrier_section",
-  "discharge_barrier_patient_at_procedure",
   "column_break_bed_mgmt",
   "orders_tab",
   "default_intent",
@@ -369,18 +360,6 @@
    "label": "Inpatient Settings"
   },
   {
-   "default": "0",
-   "fieldname": "allow_discharge_despite_unbilled_services",
-   "fieldtype": "Check",
-   "label": "Allow Discharge Despite Unbilled Healthcare Services"
-  },
-  {
-   "default": "0",
-   "fieldname": "allow_discharge_despite_pending_healthcare_services",
-   "fieldtype": "Check",
-   "label": "Allow Discharge Despite Pending Healthcare Services"
-  },
-  {
    "fieldname": "bed_management_settings_section",
    "fieldtype": "Section Break",
    "label": "Bed Management"
@@ -415,71 +394,20 @@
    "label": "Require Post-Discharge Cleaning"
   },
   {
-   "default": "Off",
-   "description": "When enabled, inter-ward transfers need destination ward approval before occupancy changes.",
-   "fieldname": "transfer_approval_mode",
-   "fieldtype": "Select",
-   "label": "Transfer Approval Mode",
-   "options": "Off\nSelected Wards\nAll Inter-Ward"
-  },
-  {
-   "depends_on": "eval:doc.transfer_approval_mode == 'Selected Wards'",
-   "fieldname": "transfer_approval_wards",
-   "fieldtype": "Table",
-   "label": "Transfer Approval Wards",
-   "options": "Transfer Approval Ward"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, destination nursing staff must confirm physical arrival before the transfer completes.",
-   "fieldname": "require_transfer_arrival_confirmation",
-   "fieldtype": "Check",
-   "label": "Require Transfer Arrival Confirmation"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, a reason is required for inpatient bed transfers.",
-   "fieldname": "require_transfer_reason",
-   "fieldtype": "Check",
-   "label": "Require Transfer Reason"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, gender suitability mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_gender",
-   "fieldtype": "Check",
-   "label": "Hard Block Gender Suitability Mismatches"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, isolation suitability mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_isolation",
-   "fieldtype": "Check",
-   "label": "Hard Block Isolation Suitability Mismatches"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, care level or bed category mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_care_level",
-   "fieldtype": "Check",
-   "label": "Hard Block Care Level Suitability Mismatches"
-  },
-  {
-   "description": "Unbilled services, incomplete service requests, and mandatory nursing tasks are controlled under <strong>Inpatient Settings</strong> above.",
-   "fieldname": "discharge_barrier_section",
-   "fieldtype": "Section Break",
-   "label": "Discharge Barriers"
-  },
-  {
-   "default": "1",
-   "description": "Block completed discharge while the patient is recorded at a procedure or OT location.",
-   "fieldname": "discharge_barrier_patient_at_procedure",
-   "fieldtype": "Check",
-   "label": "Barrier: Patient at Procedure Location"
-  },
-  {
    "fieldname": "column_break_bed_mgmt",
    "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "allow_discharge_despite_unbilled_services",
+   "fieldtype": "Check",
+   "label": "Allow Discharge Despite Unbilled Healthcare Services"
+  },
+  {
+   "default": "0",
+   "fieldname": "allow_discharge_despite_pending_healthcare_services",
+   "fieldtype": "Check",
+   "label": "Allow Discharge Despite Pending Healthcare Services"
   },
   {
    "fieldname": "column_break_bkvx",
