@@ -13,6 +13,26 @@ frappe.pages["inpatient-bed-board"].on_page_hide = function (wrapper) {
 	wrapper.bed_board?.on_page_hide();
 };
 
+const READINESS_ORDER = [
+	"Vacant",
+	"Ready for allocation",
+	"Reserved",
+	"Cleaning",
+	"Maintenance",
+	"Blocked",
+	"Held for return",
+];
+
+const READINESS_INDICATOR = {
+	Vacant: "green",
+	"Ready for allocation": "blue",
+	Reserved: "orange",
+	Cleaning: "yellow",
+	Maintenance: "red",
+	Blocked: "red",
+	"Held for return": "purple",
+};
+
 class InpatientBedBoard {
 	constructor(wrapper) {
 		this.wrapper = $(wrapper);
@@ -43,11 +63,14 @@ class InpatientBedBoard {
 
 	render_shell() {
 		this.main_section.append(`
-			<div class="bed-board-toolbar">
-				<div class="ward-field" data-field="ward"></div>
+			<div class="bed-board-page">
+				<div class="bed-board-filters standard-filter-section">
+					<div class="bed-board-filter-field" data-field="ward"></div>
+					<div class="bed-board-meta text-muted small" data-field="meta"></div>
+				</div>
+				<div class="bed-board-summary" data-field="summary"></div>
+				<div class="bed-board-grid" data-field="grid"></div>
 			</div>
-			<div class="bed-board-summary" data-field="summary"></div>
-			<div class="bed-board-grid" data-field="grid"></div>
 		`);
 		this.ward_control = frappe.ui.form.make_control({
 			parent: this.main_section.find('[data-field="ward"]'),
@@ -84,6 +107,8 @@ class InpatientBedBoard {
 					context.default_ward || (options[0] && options[0].value);
 				if (initial) {
 					this.ward_control.set_value(initial);
+				} else {
+					this.render_empty_ward();
 				}
 				if (this.refresh_timer) {
 					clearInterval(this.refresh_timer);
@@ -98,10 +123,12 @@ class InpatientBedBoard {
 	load_board() {
 		const ward = this.ward || this.ward_control.get_value();
 		if (!ward) {
+			this.render_empty_ward();
 			return;
 		}
 		this.ward = ward;
 		const request_id = ++this.board_request_id;
+		this.set_loading(true);
 		frappe
 			.xcall("healthcare.healthcare.api.bed_board.get_bed_board", { ward })
 			.then(data => {
@@ -111,64 +138,193 @@ class InpatientBedBoard {
 				if (ward !== this.ward_control.get_value()) {
 					return;
 				}
+				this.set_loading(false);
+				this.set_meta_updated();
 				this.render_summary(data.summary || {});
 				this.render_grid(data.beds || []);
+			})
+			.catch(() => {
+				if (request_id === this.board_request_id) {
+					this.set_loading(false);
+				}
 			});
+	}
+
+	set_loading(loading) {
+		this.main_section
+			.find('[data-field="grid"]')
+			.toggleClass("bed-board-grid--loading", loading);
+	}
+
+	set_meta_updated() {
+		const meta = this.main_section.find('[data-field="meta"]');
+		const time = frappe.datetime.str_to_user(frappe.datetime.now_datetime());
+		meta.text(
+			__("Auto-refresh every {0} s · Last updated {1}", [
+				Math.round(this.refresh_interval_ms / 1000),
+				time,
+			]),
+		);
+	}
+
+	render_empty_ward() {
+		this.main_section.find('[data-field="summary"]').empty();
+		const grid = this.main_section.find('[data-field="grid"]');
+		grid
+			.empty()
+			.removeClass("bed-board-grid--loading")
+			.append(
+				`<div class="bed-board-empty text-muted">${__(
+					"No ward is available for your account.",
+				)}</div>`,
+			);
+	}
+
+	readiness_indicator(state) {
+		return READINESS_INDICATOR[state] || "gray";
 	}
 
 	render_summary(summary) {
 		const container = this.main_section.find('[data-field="summary"]');
 		container.empty();
-		const pills = [
+
+		const primary = [
 			{ label: __("Total beds"), value: summary.total || 0 },
 			{
 				label: __("Physically occupied"),
 				value: summary.physically_occupied || 0,
 			},
 		];
+
+		const primary_html = primary
+			.map(
+				metric => `
+			<div class="bed-board-stat">
+				<div class="bed-board-stat__value">${frappe.utils.escape_html(
+					String(metric.value),
+				)}</div>
+				<div class="bed-board-stat__label">${frappe.utils.escape_html(metric.label)}</div>
+			</div>`,
+			)
+			.join("");
+
 		const by_state = summary.by_operational_readiness || {};
-		Object.keys(by_state).forEach(state => {
-			pills.push({ label: state, value: by_state[state] });
-		});
-		pills.forEach(pill => {
-			container.append(
-				`<span class="summary-pill"><strong>${frappe.utils.escape_html(
-					String(pill.value),
-				)}</strong> ${frappe.utils.escape_html(pill.label)}</span>`,
-			);
-		});
+		const states = [
+			...READINESS_ORDER.filter(state => by_state[state]),
+			...Object.keys(by_state).filter(state => !READINESS_ORDER.includes(state)),
+		];
+
+		const breakdown_html = states
+			.map(state => {
+				const color = this.readiness_indicator(state);
+				return `<span class="indicator-pill ${color} filterable no-indicator-dot">
+					${frappe.utils.escape_html(String(by_state[state]))}
+					<span class="bed-board-pill-label">${frappe.utils.escape_html(state)}</span>
+				</span>`;
+			})
+			.join("");
+
+		container.append(`
+			<div class="bed-board-summary__primary">${primary_html}</div>
+			<div class="bed-board-summary__breakdown">${breakdown_html}</div>
+		`);
+	}
+
+	format_elapsed(seconds) {
+		if (!seconds || seconds < 0) {
+			return "";
+		}
+		const hours = Math.floor(seconds / 3600);
+		const minutes = Math.floor((seconds % 3600) / 60);
+		if (hours >= 24) {
+			const days = Math.floor(hours / 24);
+			return __("{0} d", [days]);
+		}
+		if (hours > 0) {
+			return __("{0} h {1} m", [hours, minutes]);
+		}
+		return __("{0} m", [minutes]);
 	}
 
 	render_grid(beds) {
 		const grid = this.main_section.find('[data-field="grid"]');
-		grid.empty();
+		grid.empty().removeClass("bed-board-grid--loading");
+
+		if (!beds.length) {
+			grid.append(
+				`<div class="bed-board-empty text-muted">${__(
+					"No inpatient beds in this ward.",
+				)}</div>`,
+			);
+			return;
+		}
+
 		beds.forEach(bed => {
+			const readiness = bed.operational_readiness || __("Vacant");
+			const indicator = this.readiness_indicator(readiness);
 			const occ = bed.occupancy;
-			let occupancy_html = `<div class="occupancy text-muted">${__(
-				"Vacant",
+			let patient_html = `<div class="bed-board-card__patient bed-board-card__patient--vacant">${__(
+				"No patient",
 			)}</div>`;
+
 			if (occ && occ.phi_visible && occ.inpatient_record) {
-				occupancy_html = `
-					<div class="occupancy">
-						<a href="/app/inpatient-record/${encodeURIComponent(occ.inpatient_record)}">
+				const elapsed = this.format_elapsed(occ.elapsed_seconds);
+				const elapsed_html = elapsed
+					? `<span class="bed-board-card__elapsed text-muted small">${__(
+							"In bed {0}",
+							[elapsed],
+					  )}</span>`
+					: "";
+				const scheduled = occ.discharge_scheduled
+					? `<span class="indicator-pill orange filterable no-indicator-dot bed-board-card__tag">${__(
+							"Discharge scheduled",
+					  )}</span>`
+					: "";
+				patient_html = `
+					<div class="bed-board-card__patient">
+						<a class="bold" href="/app/inpatient-record/${encodeURIComponent(
+							occ.inpatient_record,
+						)}">
 							${frappe.utils.escape_html(occ.patient_name || occ.patient)}
 						</a>
+						${scheduled}
+						${elapsed_html}
 					</div>`;
 			} else if (occ && occ.occupied) {
-				occupancy_html = `<div class="occupancy text-muted">${__(
+				patient_html = `<div class="bed-board-card__patient text-muted">${__(
 					"Occupied",
 				)}</div>`;
 			}
+
+			const physical =
+				bed.occupancy_status === "Occupied"
+					? `<span class="bed-board-card__physical text-muted small">${__(
+							"Physical: Occupied",
+					  )}</span>`
+					: "";
+
+			const block_html = bed.block_reason
+				? `<div class="bed-board-card__note text-muted small">${frappe.utils.escape_html(
+						bed.block_reason,
+				  )}</div>`
+				: "";
+
 			grid.append(`
-				<div class="bed-board-card">
-					<div class="bed-label">
-						<a href="/app/healthcare-service-unit/${encodeURIComponent(bed.service_unit)}">
+				<article class="bed-board-card bed-board-card--${indicator}">
+					<header class="bed-board-card__header">
+						<a class="bed-board-card__title" href="/app/healthcare-service-unit/${encodeURIComponent(
+							bed.service_unit,
+						)}">
 							${frappe.utils.escape_html(bed.label)}
 						</a>
-					</div>
-					<div class="readiness">${frappe.utils.escape_html(bed.operational_readiness)}</div>
-					${occupancy_html}
-				</div>
+						<span class="indicator-pill ${indicator} filterable no-indicator-dot ellipsis">
+							${frappe.utils.escape_html(readiness)}
+						</span>
+					</header>
+					${patient_html}
+					${physical}
+					${block_html}
+				</article>
 			`);
 		});
 	}
