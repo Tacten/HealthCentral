@@ -2,10 +2,10 @@
 
 import frappe
 from frappe.permissions import add_user_permission
-from frappe.utils import now_datetime
+from frappe.utils import add_to_date, now_datetime
 
 from healthcare.healthcare.api.bed_board import resolve_board_ward
-from healthcare.healthcare.bed_management.operational_readiness import VACANT
+from healthcare.healthcare.bed_management.operational_readiness import HELD_FOR_RETURN, VACANT
 from healthcare.healthcare.bed_management.transfer_approval import (
 	STATUS_CANCELLED,
 	STATUS_PENDING_APPROVAL,
@@ -14,6 +14,7 @@ from healthcare.healthcare.bed_management.transfer_approval import (
 	approve_transfer_request,
 	cancel_transfer_request,
 	confirm_transfer_arrival,
+	record_transfer_history,
 	reject_transfer_request,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
@@ -24,6 +25,7 @@ from healthcare.tests.utils import HealthcareTestSuite
 
 class TestTransferApproval(HealthcareTestSuite):
 	def tearDown(self):
+		super().tearDown()
 		self._reset_transfer_policy()
 
 	def _reset_transfer_policy(self):
@@ -50,10 +52,12 @@ class TestTransferApproval(HealthcareTestSuite):
 		frappe.clear_cache(doctype="Healthcare Settings")
 
 	def _create_ot_bed(self, ward_name: str):
+		unique = frappe.generate_hash(length=8)
+		ot_type_label = f"_Test OT {ward_name} {unique}"
 		ot_type = frappe.get_doc(
 			{
 				"doctype": "Healthcare Service Unit Type",
-				"service_unit_type": f"_Test OT {ward_name}",
+				"service_unit_type": ot_type_label,
 				"inpatient_occupancy": 1,
 				"is_ot": 1,
 				"allow_appointments": 0,
@@ -330,6 +334,7 @@ class TestTransferApproval(HealthcareTestSuite):
 			frappe.get_doc("User", nurse).add_roles("Nursing User")
 		frappe.db.delete("User Permission", {"user": nurse})
 		add_user_permission("Healthcare Service Unit", ward, nurse, ignore_permissions=True)
+		frappe.clear_cache(user=nurse)
 
 	def test_source_ward_nurse_may_cancel_pending_arrival(self):
 		self._enable_arrival_confirmation_only()
@@ -362,6 +367,7 @@ class TestTransferApproval(HealthcareTestSuite):
 			nurse,
 			ignore_permissions=True,
 		)
+		frappe.clear_cache(user=nurse)
 
 		patient = frappe.get_list("Patient", pluck="name")[0]
 		ip_record = create_inpatient(patient)
@@ -383,6 +389,188 @@ class TestTransferApproval(HealthcareTestSuite):
 		self.assertEqual(
 			STATUS_CANCELLED,
 			frappe.db.get_value("Inpatient Transfer Request", request_name, "status"),
+		)
+
+	def test_ward_procedure_then_departure_transfer_history(self):
+		"""Regression: ward move, procedure move, then leave OT must record each leg without sequence errors."""
+		self._reset_transfer_policy()
+		bed_02 = create_beds("_Test GW Bed 02")[0]
+		bed_03 = create_beds("_Test GW Bed 03")[0]
+		bed_04 = create_beds("_Test GW Bed 04")[0]
+		ot_bed = self._create_ot_bed("_Test OT BHD")
+		for bed in (bed_02, bed_03, bed_04, ot_bed):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_02.name, now_datetime())
+		ip_record.reload()
+
+		ip_record.transfer(bed_03.name, now_datetime(), leave_from=bed_02.name)
+		ip_record.reload()
+
+		ip_record.transfer(ot_bed.name, now_datetime(), txred=1)
+		ip_record.reload()
+
+		self.assertEqual(
+			HELD_FOR_RETURN,
+			frappe.db.get_value("Healthcare Service Unit", bed_03.name, "operational_readiness"),
+		)
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed_03.name, "occupancy_status")
+		)
+		home_open = [
+			row
+			for row in ip_record.inpatient_occupancies
+			if not row.left and not row.transferred_for_procedure and row.service_unit == bed_03.name
+		]
+		procedure_open = [
+			row
+			for row in ip_record.inpatient_occupancies
+			if not row.left and row.transferred_for_procedure and row.service_unit == ot_bed.name
+		]
+		self.assertEqual(1, len(home_open))
+		self.assertEqual(1, len(procedure_open))
+
+		history = frappe.get_all(
+			"Inpatient Transfer History",
+			filters={"inpatient_record": ip_record.name},
+			fields=["from_service_unit", "to_service_unit"],
+			order_by="creation asc",
+		)
+		self.assertEqual(2, len(history))
+		self.assertEqual(bed_02.name, history[0].from_service_unit)
+		self.assertEqual(bed_03.name, history[0].to_service_unit)
+		self.assertEqual(bed_03.name, history[1].from_service_unit)
+		self.assertEqual(ot_bed.name, history[1].to_service_unit)
+
+		ip_record.transfer(bed_04.name, now_datetime(), leave_from=ot_bed.name)
+		ip_record.reload()
+
+		history = frappe.get_all(
+			"Inpatient Transfer History",
+			filters={"inpatient_record": ip_record.name},
+			fields=["from_service_unit", "to_service_unit"],
+			order_by="creation asc",
+		)
+		self.assertEqual(3, len(history))
+		self.assertEqual(ot_bed.name, history[2].from_service_unit)
+		self.assertEqual(bed_04.name, history[2].to_service_unit)
+		self.assertEqual(
+			"Vacant", frappe.db.get_value("Healthcare Service Unit", bed_03.name, "occupancy_status")
+		)
+		self.assertEqual(
+			"Occupied", frappe.db.get_value("Healthcare Service Unit", bed_04.name, "occupancy_status")
+		)
+
+	def test_return_from_ot_then_second_procedure_records_both_visits(self):
+		"""GW-03 → OT → GW-03, then a second GW-03 → OT on the same admission."""
+		self._reset_transfer_policy()
+		ward_bed = create_beds("_Test GW Repeat Ward")[0]
+		ot_bed = self._create_ot_bed("_Test GW Repeat OT")
+		for bed in (ward_bed, ot_bed):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, ward_bed.name, now_datetime())
+		ip_record.reload()
+
+		ip_record.transfer(ot_bed.name, now_datetime(), txred=1)
+		ip_record.reload()
+		ip_record.transfer(ward_bed.name, now_datetime(), leave_from=ot_bed.name, txred=0)
+		ip_record.reload()
+		ip_record.transfer(ot_bed.name, now_datetime(), txred=1)
+		ip_record.reload()
+
+		procedure_legs = frappe.get_all(
+			"Inpatient Transfer History",
+			filters={
+				"inpatient_record": ip_record.name,
+				"from_service_unit": ward_bed.name,
+				"to_service_unit": ot_bed.name,
+			},
+			pluck="name",
+		)
+		self.assertEqual(2, len(procedure_legs))
+		self.assertTrue(
+			frappe.db.exists(
+				"Inpatient Transfer History",
+				{
+					"inpatient_record": ip_record.name,
+					"from_service_unit": ot_bed.name,
+					"to_service_unit": ward_bed.name,
+				},
+			)
+		)
+
+	def test_repeated_normal_transfers_between_same_beds(self):
+		self._reset_transfer_policy()
+		bed_a = create_beds("_Test Repeat Ward A")[0]
+		bed_b = create_beds("_Test Repeat Ward B")[0]
+		for bed in (bed_a, bed_b):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_a.name, now_datetime())
+		ip_record.reload()
+
+		ip_record.transfer(bed_b.name, now_datetime(), leave_from=bed_a.name)
+		ip_record.reload()
+		ip_record.transfer(bed_a.name, now_datetime(), leave_from=bed_b.name)
+		ip_record.reload()
+		ip_record.transfer(bed_b.name, now_datetime(), leave_from=bed_a.name)
+		ip_record.reload()
+
+		a_to_b = frappe.get_all(
+			"Inpatient Transfer History",
+			filters={
+				"inpatient_record": ip_record.name,
+				"from_service_unit": bed_a.name,
+				"to_service_unit": bed_b.name,
+			},
+			pluck="name",
+		)
+		self.assertEqual(2, len(a_to_b))
+
+	def test_duplicate_transfer_history_event_is_idempotent(self):
+		self._reset_transfer_policy()
+		bed_a = create_beds("_Test Dup Hist A")[0]
+		bed_b = create_beds("_Test Dup Hist B")[0]
+		for bed in (bed_a, bed_b):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+
+		check_in = now_datetime()
+		record_transfer_history(ip_record, bed_a.name, bed_b.name, check_in)
+		record_transfer_history(ip_record, bed_a.name, bed_b.name, check_in)
+
+		count = frappe.db.count(
+			"Inpatient Transfer History",
+			{"inpatient_record": ip_record.name},
+		)
+		self.assertEqual(1, count)
+
+		later = add_to_date(check_in, minutes=10)
+		record_transfer_history(ip_record, bed_b.name, bed_a.name, later)
+		self.assertEqual(
+			2,
+			frappe.db.count("Inpatient Transfer History", {"inpatient_record": ip_record.name}),
 		)
 
 	def test_pending_arrival_cancel_denied_outside_source_and_destination(self):

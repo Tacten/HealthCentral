@@ -1,6 +1,7 @@
 # Copyright (c) 2025, Tacten and contributors
 
 import frappe
+from frappe.exceptions import ValidationError
 from frappe.utils import now_datetime
 
 from healthcare.healthcare.api.bed_board import get_bed_board, resolve_board_ward
@@ -17,7 +18,12 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
 	schedule_discharge,
 	transfer_patient,
 )
-from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
+from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import (
+	create_inpatient,
+	create_pending_service_request,
+)
+from healthcare.healthcare.doctype.nursing_task.nursing_task import NursingTask
+from healthcare.healthcare.doctype.nursing_task.test_nursing_task import start_nusing_tasks
 from healthcare.tests.utils import HealthcareTestSuite
 
 
@@ -28,8 +34,6 @@ class TestDischargeBarriers(HealthcareTestSuite):
 			"Healthcare Settings", "allow_discharge_despite_pending_healthcare_services", 1
 		)
 		frappe.db.set_single_value("Healthcare Settings", "validate_nursing_checklists", 0)
-		frappe.db.set_single_value("Healthcare Settings", "discharge_barrier_unbilled_services", 1)
-		frappe.db.set_single_value("Healthcare Settings", "discharge_barrier_pending_services", 1)
 		frappe.db.set_single_value("Healthcare Settings", "discharge_barrier_patient_at_procedure", 1)
 		frappe.db.set_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required", 1)
 		frappe.clear_cache(doctype="Healthcare Settings")
@@ -137,9 +141,64 @@ class TestDischargeBarriers(HealthcareTestSuite):
 		schedule_discharge(frappe.as_json({"patient": patient}))
 		ip_record.reload()
 
-		with self.assertRaises(DischargeBarrierError):
+		with self.assertRaises(ValidationError):
 			discharge_patient(ip_record)
 		self.assertTrue(any(b.code == "unbilled_services" for b in collect_discharge_barriers(ip_record)))
+
+	def test_pending_service_requests_barrier_blocks_discharge(self):
+		frappe.db.set_single_value(
+			"Healthcare Settings", "allow_discharge_despite_pending_healthcare_services", 0
+		)
+		frappe.db.set_single_value("Healthcare Settings", "discharge_barrier_patient_at_procedure", 0)
+		frappe.clear_cache(doctype="Healthcare Settings")
+
+		bed = create_beds("_Test Dsch Barrier Pending")[0]
+		bed.operational_readiness = VACANT
+		bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		create_pending_service_request(ip_record)
+		schedule_discharge(frappe.as_json({"patient": patient}))
+		ip_record.reload()
+
+		with self.assertRaises(ValidationError):
+			discharge_patient(ip_record)
+		self.assertTrue(
+			any(b.code == "pending_service_requests" for b in collect_discharge_barriers(ip_record))
+		)
+
+	def test_mandatory_nursing_tasks_barrier_blocks_discharge(self):
+		frappe.db.set_single_value("Healthcare Settings", "validate_nursing_checklists", 1)
+		frappe.db.set_single_value("Healthcare Settings", "discharge_barrier_patient_at_procedure", 0)
+		frappe.clear_cache(doctype="Healthcare Settings")
+
+		template_name = frappe.get_test_records("Nursing Checklist Template")[1]["name"]
+		bed = create_beds("_Test Dsch Barrier Nursing")[0]
+		bed.operational_readiness = VACANT
+		bed.save(ignore_permissions=True)
+
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.discharge_nursing_checklist_template = template_name
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		NursingTask.create_nursing_tasks_from_template(
+			ip_record.discharge_nursing_checklist_template, ip_record, start_time=now_datetime()
+		)
+		start_nusing_tasks(ip_record)
+		schedule_discharge(frappe.as_json({"patient": patient}))
+		ip_record.reload()
+
+		with self.assertRaises(ValidationError):
+			discharge_patient(ip_record)
+		self.assertTrue(
+			any(b.code == "mandatory_nursing_tasks" for b in collect_discharge_barriers(ip_record))
+		)
 
 	def test_authorised_override_records_audit(self):
 		bed = create_beds("_Test Dsch Barrier Override")[0]

@@ -19,16 +19,42 @@ from healthcare.healthcare.doctype.bed_reservation.bed_reservation import (
 	release_bed_reservation,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
-from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
+	admit_patient,
+	query_allocatable_service_units_for_admission,
+	transfer_patient,
+)
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestBedReservation(HealthcareTestSuite):
 	def setUp(self):
-		super().setUp()
+		frappe.set_user("Administrator")
 		frappe.db.set_single_value("Healthcare Settings", "bed_reservation_enabled", 1)
 		frappe.db.set_single_value("Healthcare Settings", "bed_reservation_grace_hours", 4)
+
+	def test_bed_board_shows_active_reservation(self):
+		from healthcare.healthcare.api.bed_board import get_bed_board, resolve_board_ward
+
+		frappe.set_user("Administrator")
+		bed = create_beds("_Test Reserve Board")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		expected = add_to_date(now_datetime(), hours=3)
+		reservation = create_submitted_reservation(bed.name, patient, expected)
+		ward = resolve_board_ward(bed.name) or bed.parent_healthcare_service_unit
+		if not ward:
+			self.skipTest("Test bed has no ward group for the board.")
+
+		data = get_bed_board(ward)
+		row = next(r for r in data["beds"] if r["service_unit"] == bed.name)
+		self.assertEqual(row["display_readiness"], RESERVED)
+		self.assertIsNotNone(row["reservation"])
+		self.assertEqual(row["reservation"]["bed_reservation"], reservation.name)
+		self.assertTrue(row["reservation"]["phi_visible"])
+		self.assertEqual(row["reservation"]["patient"], patient)
 
 	def test_reservation_sets_reserved_without_occupancy(self):
 		bed = create_beds("_Test Reserve Bed")[0]
@@ -127,6 +153,82 @@ class TestBedReservation(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"),
 		)
 
+	def test_manual_release_clears_operational_when_patient_in_bed(self):
+		bed = create_beds("_Test Reserve Release Occupied")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+
+		ip_record = create_inpatient(patient)
+		row = ip_record.append("inpatient_occupancies", {})
+		row.service_unit = bed.name
+		row.check_in = now_datetime()
+		ip_record.save(ignore_permissions=True)
+		frappe.db.set_value("Healthcare Service Unit", bed.name, "occupancy_status", "Occupied")
+
+		release_bed_reservation(reservation.name, reason="Patient already in bed")
+		self.assertFalse(patient_has_active_reservation_for_bed(patient, bed.name))
+		self.assertEqual(
+			VACANT, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+
+	def test_idempotent_transfer_completes_active_reservation(self):
+		bed = create_beds("_Test Reserve Idempotent")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=1))
+
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+		self.assertFalse(patient_has_active_reservation_for_bed(patient, bed.name))
+
+		ip_record.reload()
+		transfer_patient(ip_record, bed.name, now_datetime())
+		self.assertFalse(patient_has_active_reservation_for_bed(patient, bed.name))
+
+	def test_allocatable_query_hides_reserved_bed_from_other_patient(self):
+		bed = create_beds("_Test Reserve Query")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+		reserved_patient, other = patients[0], patients[1]
+		create_submitted_reservation(bed.name, reserved_patient, add_to_date(now_datetime(), hours=2))
+
+		company = frappe.db.get_value("Healthcare Service Unit", bed.name, "company")
+		service_unit_type = frappe.db.get_value("Healthcare Service Unit", bed.name, "service_unit_type")
+		for_patient = query_allocatable_service_units_for_admission(
+			"Healthcare Service Unit",
+			bed.name,
+			"name",
+			0,
+			20,
+			{
+				"patient": reserved_patient,
+				"company": company,
+				"service_unit_type": service_unit_type,
+			},
+		)
+		for_other = query_allocatable_service_units_for_admission(
+			"Healthcare Service Unit",
+			bed.name,
+			"name",
+			0,
+			20,
+			{
+				"patient": other,
+				"company": company,
+				"service_unit_type": service_unit_type,
+			},
+		)
+		self.assertTrue(any(row[0] == bed.name for row in for_patient))
+		self.assertFalse(any(row[0] == bed.name for row in for_other))
+
 	def test_manual_release_is_audited(self):
 		bed = create_beds("_Test Reserve Release")[0]
 		bed.operational_readiness = VACANT
@@ -168,6 +270,64 @@ class TestBedReservation(HealthcareTestSuite):
 		expires_on = frappe.db.get_value("Bed Reservation", reservation.name, "expires_on")
 		self.assertEqual(get_datetime(expires_on), add_to_date(new_admission, hours=4))
 
+	def test_extend_can_override_overlap_with_reason(self):
+		bed = create_beds("_Test Reserve Extend Overlap")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+
+		first_admission = add_to_date(now_datetime(), hours=2)
+		first = create_submitted_reservation(bed.name, patients[0], first_admission)
+		first_expires = add_to_date(first_admission, hours=4)
+		second_admission = add_to_date(first_expires, hours=24)
+		create_submitted_reservation_from(bed.name, patients[1], second_admission, first_expires)
+
+		extended_admission = add_to_date(first_expires, hours=20)
+		with self.assertRaises(frappe.ValidationError):
+			extend_bed_reservation(
+				first.name,
+				extended_admission,
+				reason="Would overlap without override",
+			)
+
+		extend_bed_reservation(
+			first.name,
+			extended_admission,
+			reason="Clinical priority extension",
+			overlap_override="1",
+			overlap_override_reason="Same-day ward capacity plan approved",
+		)
+		self.assertEqual(
+			get_datetime(frappe.db.get_value("Bed Reservation", first.name, "expires_on")),
+			add_to_date(extended_admission, hours=4),
+		)
+
+	def test_extend_overlap_override_respects_zero_string(self):
+		bed = create_beds("_Test Reserve Extend Overlap Zero")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patients = frappe.get_list("Patient", pluck="name", limit=2)
+		if len(patients) < 2:
+			self.skipTest("Need two patients")
+
+		first_admission = add_to_date(now_datetime(), hours=2)
+		first = create_submitted_reservation(bed.name, patients[0], first_admission)
+		first_expires = add_to_date(first_admission, hours=4)
+		second_admission = add_to_date(first_expires, hours=24)
+		create_submitted_reservation_from(bed.name, patients[1], second_admission, first_expires)
+		extended_admission = add_to_date(first_expires, hours=20)
+
+		with self.assertRaises(frappe.ValidationError):
+			extend_bed_reservation(
+				first.name,
+				extended_admission,
+				reason="String zero must not enable override",
+				overlap_override="0",
+				overlap_override_reason="Should be ignored",
+			)
+
 
 def new_reservation_doc(service_unit, patient, expected_admission):
 	return frappe.get_doc(
@@ -182,6 +342,14 @@ def new_reservation_doc(service_unit, patient, expected_admission):
 
 def create_submitted_reservation(service_unit, patient, expected_admission):
 	doc = new_reservation_doc(service_unit, patient, expected_admission)
+	doc.insert(ignore_permissions=True)
+	doc.submit()
+	return doc
+
+
+def create_submitted_reservation_from(service_unit, patient, expected_admission, reserved_from):
+	doc = new_reservation_doc(service_unit, patient, expected_admission)
+	doc.reserved_from = reserved_from
 	doc.insert(ignore_permissions=True)
 	doc.submit()
 	return doc
