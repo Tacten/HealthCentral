@@ -191,9 +191,7 @@ def get_bed_board_context() -> dict:
 
 
 def _ward_labels() -> dict[str, str]:
-	return {
-		ward["name"]: ward.get("label") or ward["name"] for ward in selectable_wards()
-	}
+	return {ward["name"]: ward.get("label") or ward["name"] for ward in selectable_wards()}
 
 
 def _beds_for_board(ward: str) -> list[dict]:

@@ -214,8 +214,7 @@ class InpatientBedBoard {
 	render_empty_ward() {
 		this.main_section.find('[data-field="summary"]').empty();
 		const grid = this.main_section.find('[data-field="grid"]');
-		grid
-			.empty()
+		grid.empty()
 			.removeClass("bed-board-grid--loading")
 			.append(
 				`<div class="bed-board-empty text-muted">${__(
@@ -316,12 +315,12 @@ class InpatientBedBoard {
 				? `<span class="bed-board-card__elapsed text-muted small">${__(
 						"In bed {0}",
 						[elapsed],
-				  )}</span>`
+					)}</span>`
 				: "";
 			const scheduled = occ.discharge_scheduled
 				? `<span class="indicator-pill orange filterable no-indicator-dot bed-board-card__tag">${__(
 						"Discharge scheduled",
-				  )}</span>`
+					)}</span>`
 				: "";
 			patient_html = `
 					<div class="bed-board-card__patient">
@@ -343,13 +342,13 @@ class InpatientBedBoard {
 			bed.occupancy_status === "Occupied"
 				? `<span class="indicator-pill ${PHYSICAL_OCCUPIED_INDICATOR} filterable no-indicator-dot bed-board-card__tag">${__(
 						"Physical: Occupied",
-				  )}</span>`
+					)}</span>`
 				: "";
 
 		const block_html = bed.block_reason
 			? `<div class="bed-board-card__note text-muted small">${frappe.utils.escape_html(
 					bed.block_reason,
-			  )}</div>`
+				)}</div>`
 			: "";
 
 		return `
