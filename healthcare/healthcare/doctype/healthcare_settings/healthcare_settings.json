@@ -44,19 +44,6 @@
   "bed_reservation_enabled",
   "bed_reservation_grace_hours",
   "bed_post_discharge_cleaning_required",
-  "bed_housekeeping_due_hours",
-  "transfer_approval_mode",
-  "transfer_approval_wards",
-  "require_transfer_arrival_confirmation",
-  "require_transfer_reason",
-  "bed_suitability_hard_block_gender",
-  "bed_suitability_hard_block_isolation",
-  "bed_suitability_hard_block_care_level",
-  "discharge_barrier_section",
-  "discharge_barrier_unbilled_services",
-  "discharge_barrier_pending_services",
-  "discharge_barrier_mandatory_nursing_tasks",
-  "discharge_barrier_patient_at_procedure",
   "column_break_bed_mgmt",
   "orders_tab",
   "default_intent",
@@ -405,98 +392,6 @@
    "fieldname": "bed_post_discharge_cleaning_required",
    "fieldtype": "Check",
    "label": "Require Post-Discharge Cleaning"
-  },
-  {
-   "default": "4",
-   "depends_on": "eval:doc.bed_post_discharge_cleaning_required",
-   "description": "Hours after task creation before a cleaning task is marked overdue.",
-   "fieldname": "bed_housekeeping_due_hours",
-   "fieldtype": "Float",
-   "label": "Housekeeping Due Period (Hours)"
-  },
-  {
-   "default": "Off",
-   "description": "When enabled, inter-ward transfers need destination ward approval before occupancy changes.",
-   "fieldname": "transfer_approval_mode",
-   "fieldtype": "Select",
-   "label": "Transfer Approval Mode",
-   "options": "Off\nSelected Wards\nAll Inter-Ward"
-  },
-  {
-   "depends_on": "eval:doc.transfer_approval_mode == 'Selected Wards'",
-   "fieldname": "transfer_approval_wards",
-   "fieldtype": "Table",
-   "label": "Transfer Approval Wards",
-   "options": "Transfer Approval Ward"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, destination nursing staff must confirm physical arrival before the transfer completes.",
-   "fieldname": "require_transfer_arrival_confirmation",
-   "fieldtype": "Check",
-   "label": "Require Transfer Arrival Confirmation"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, a reason is required for inpatient bed transfers.",
-   "fieldname": "require_transfer_reason",
-   "fieldtype": "Check",
-   "label": "Require Transfer Reason"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, gender suitability mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_gender",
-   "fieldtype": "Check",
-   "label": "Hard Block Gender Suitability Mismatches"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, isolation suitability mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_isolation",
-   "fieldtype": "Check",
-   "label": "Hard Block Isolation Suitability Mismatches"
-  },
-  {
-   "default": "0",
-   "description": "When enabled, care level or bed category mismatches cannot be overridden at admit or transfer.",
-   "fieldname": "bed_suitability_hard_block_care_level",
-   "fieldtype": "Check",
-   "label": "Hard Block Care Level Suitability Mismatches"
-  },
-  {
-   "fieldname": "discharge_barrier_section",
-   "fieldtype": "Section Break",
-   "label": "Discharge Barriers"
-  },
-  {
-   "default": "1",
-   "description": "Block completed discharge while unbilled services remain unless override is allowed globally or by role.",
-   "fieldname": "discharge_barrier_unbilled_services",
-   "fieldtype": "Check",
-   "label": "Barrier: Unbilled Services"
-  },
-  {
-   "default": "1",
-   "description": "Block completed discharge while submitted service requests are not completed.",
-   "fieldname": "discharge_barrier_pending_services",
-   "fieldtype": "Check",
-   "label": "Barrier: Incomplete Service Requests"
-  },
-  {
-   "default": "1",
-   "depends_on": "eval:doc.validate_nursing_checklists",
-   "description": "Block completed discharge while mandatory nursing checklist tasks are open.",
-   "fieldname": "discharge_barrier_mandatory_nursing_tasks",
-   "fieldtype": "Check",
-   "label": "Barrier: Mandatory Nursing Tasks"
-  },
-  {
-   "default": "1",
-   "description": "Block completed discharge while the patient is recorded at a procedure or OT location.",
-   "fieldname": "discharge_barrier_patient_at_procedure",
-   "fieldtype": "Check",
-   "label": "Barrier: Patient at Procedure Location"
   },
   {
    "fieldname": "column_break_bed_mgmt",

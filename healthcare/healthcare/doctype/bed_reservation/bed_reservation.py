@@ -221,6 +221,7 @@ def release_bed_reservation(name: str, reason: str | None = None) -> None:
 		frappe.throw(_("Only active reservations can be released."))
 
 	reservation = frappe.get_doc("Bed Reservation", name)
+
 	release_reservation_doc(
 		reservation,
 		status=RESERVATION_RELEASED,

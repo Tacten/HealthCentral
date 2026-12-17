@@ -1,65 +1,96 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
+    "code-review": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "code-style": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
+      "computedHash": "6d8509225db872e34e177667332a9cfd9cb03e0d99cc925e110af602e8dae73a",
       "skillPath": "skills/code-style/SKILL.md",
-      "computedHash": "158e8cc8fa680cd8650e11f42cb940757d70353a607cd3144e6158d8add91e66"
+      "source": "frappe/skills",
+      "sourceType": "github"
     },
     "deep-app-audit": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "",
       "skillPath": "skills/deep-app-audit/SKILL.md",
-      "computedHash": "55c7a4aceb6f4808022f766d10c744f4a5a3ccfa45e0a7b2328689e2e4879db5"
+      "source": "frappe/skills",
+      "sourceType": "github"
     },
     "draft-security-advisory": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "747b138faaa1532ab5d27799612517a7f4ac04ff9b4b2c2d5ecf014d30325948",
       "skillPath": "skills/draft-security-advisory/SKILL.md",
-      "computedHash": "2cea6728f0516142d7092e01f8f262b7a50864372a6f560ee3f9061410791598"
+      "source": "frappe/skills",
+      "sourceType": "github"
     },
     "fix-issue": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "b51c79ccfe0773c887e0431485095f456d3b517eaec1a151e81b8549c01960f2",
       "skillPath": "skills/fix-issue/SKILL.md",
-      "computedHash": "0e6a5d563dd1695ce1cf7867e903aeae89fa8ef2a404b55a8ad39368253e9447"
+      "source": "frappe/skills",
+      "sourceType": "github"
     },
     "frappe-app-dev": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "e8f44affa17d34394b0bd59e80650ec86f2bd995db47ac8ba45369fdf97de8d9",
       "skillPath": "skills/frappe-app-dev/SKILL.md",
-      "computedHash": "53fc33422fc32f67527bc98af3f5d2e09c51e5b969f7114deefbb3c0bd6eb49f"
+      "source": "frappe/skills",
+      "sourceType": "github"
     },
     "frappe-code-review": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
+      "computedHash": "bd9677a53f90eb8591889a79266ed9052677d53e1756d1bff599499cffc01e72",
       "skillPath": "skills/frappe-code-review/SKILL.md",
-      "computedHash": "76db60c6865eba3a7c2f3ff079f3904db753a7b1bd16e4f24ace75e10351be0f"
+      "source": "frappe/skills",
+      "sourceType": "github"
+    },
+    "implement": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "abe188a500831f368a485445255512b072da7c136d9be3ff3bc20c23b6109ee8",
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "resolve-backport-conflicts": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "caa4526fb84371427882f5b5a2da82f5415ca5898ceaa4768e1db9cbd0759f02",
       "skillPath": "skills/resolve-backport-conflicts/SKILL.md",
-      "computedHash": "0b72672daf96ef494b17ca20cdcb8a203fb0e0c4b8aa368280ec3aa1d996a01a"
+      "source": "frappe/skills",
+      "sourceType": "github"
+    },
+    "setup-matt-pocock-skills": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "51a3ffdded8e68675ab49ea3d14079b73d1d9f7c0a3ba553d290d3ca05e8d415",
+      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "ship-it": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "85d7f3105ae49a4fe4f45f1d4b5fdfea1f5331133009d3d9261e57212f6c14ab",
       "skillPath": "skills/ship-it/SKILL.md",
-      "computedHash": "9ce337891e28dc2ef2d747edb2ed5af90997e972ecc7ee02a6eddf98f78ce02a"
+      "source": "frappe/skills",
+      "sourceType": "github"
+    },
+    "tdd": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "technical-writing": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
+      "computedHash": "7896dcb3907b7b365d919be2d64af2c07876bb08f7ce6fcf184d703d39c52db8",
       "skillPath": "skills/technical-writing/SKILL.md",
-      "computedHash": "08470ffb6aa0878e95a06e540a8ded61c122db0450c6f3991d7b56477a202faa"
+      "source": "frappe/skills",
+      "sourceType": "github"
     },
     "ui-design": {
-      "source": "frappe/skills",
-      "sourceType": "github",
+      "computedHash": "383b0719933fab6d44f492a885bbabc32504cb71e7c371f63d6df127ab257cd0",
       "skillPath": "skills/ui-design/SKILL.md",
-      "computedHash": "c3dec2ce532f6f99bcf827030430dc4bb1528f3d654f2736a3612f85e4afcf28"
+      "source": "frappe/skills",
+      "sourceType": "github"
     }
   }
 }

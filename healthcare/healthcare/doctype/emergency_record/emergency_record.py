@@ -120,12 +120,6 @@ class EmergencyRecord(Document):
 		self.save()
 
 	def occupy_service_unit(self, service_unit, check_in):
-		from healthcare.healthcare.bed_management.bed_unit_policy import (
-			assert_bed_not_deactivated_for_assignment,
-		)
-
-		assert_bed_not_deactivated_for_assignment(service_unit)
-
 		frappe.db.get_value("Healthcare Service Unit", service_unit, "name", for_update=True)
 		current_status = frappe.db.get_value("Healthcare Service Unit", service_unit, "occupancy_status")
 		if current_status != "Vacant":
@@ -135,16 +129,17 @@ class EmergencyRecord(Document):
 				),
 				title=_("Service Unit Occupied"),
 			)
-		operational_state = frappe.db.get_value(
-			"Healthcare Service Unit", service_unit, "operational_readiness"
-		)
-		if operational_state == RESERVED or not is_bed_in_open_allocatable_pool(service_unit):
-			frappe.throw(
-				_("Service Unit {0} is not available for emergency allocation.").format(
-					frappe.bold(service_unit)
-				),
-				title=_("Bed Not Available"),
+		if frappe.db.get_single_value("Healthcare Settings", "bed_reservation_enabled"):
+			operational_state = frappe.db.get_value(
+				"Healthcare Service Unit", service_unit, "operational_readiness"
 			)
+			if operational_state == RESERVED or not is_bed_in_open_allocatable_pool(service_unit):
+				frappe.throw(
+					_("Service Unit {0} is not available for emergency allocation.").format(
+						frappe.bold(service_unit)
+					),
+					title=_("Bed Not Available"),
+				)
 		self.append("occupancies", {"service_unit": service_unit, "check_in": check_in})
 		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
 

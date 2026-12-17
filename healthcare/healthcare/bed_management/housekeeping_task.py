@@ -8,7 +8,11 @@ import frappe
 from frappe import _
 from frappe.utils import add_to_date, get_datetime, now_datetime
 
-from healthcare.healthcare.bed_management.post_discharge_readiness import mark_bed_ready_after_cleaning
+from healthcare.healthcare.bed_management.operational_readiness import CLEANING
+from healthcare.healthcare.bed_management.post_discharge_readiness import (
+	create_bed_housekeeping_task,
+	mark_bed_ready_after_cleaning,
+)
 
 HOUSEKEEPING_ROLE = "Housekeeping User"
 HOUSEKEEPING_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
@@ -309,6 +313,62 @@ def cancel_housekeeping_task(name: str, reason: str | None = None) -> str:
 		task.exception_remarks = reason
 	_save_lifecycle_task(task)
 	return task.name
+
+
+@frappe.whitelist()
+def amend_cancelled_housekeeping_task(name: str, reason: str | None = None) -> str:
+	"""Create a replacement open task when a cancelled task should resume cleaning on the same bed."""
+	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("A reason is required to amend a cancelled task."), title=_("Reason Required"))
+	if not user_may_pick_housekeeping_assignee():
+		frappe.throw(_("You cannot amend housekeeping tasks."), frappe.PermissionError)
+
+	cancelled = _load_housekeeping_task_for_update(name)
+	frappe.has_permission("Bed Housekeeping Task", "write", cancelled, throw=True)
+	if cancelled.status != "Cancelled":
+		frappe.throw(_("Only cancelled tasks can be amended."), title=_("Not Cancelled"))
+	if cancelled.task_type != "Post-Discharge Cleaning":
+		frappe.throw(_("Only post-discharge cleaning tasks can be amended."), title=_("Invalid Task Type"))
+
+	lock_inpatient_bed_for_housekeeping(cancelled.service_unit)
+	operational_state = frappe.db.get_value(
+		"Healthcare Service Unit", cancelled.service_unit, "operational_readiness"
+	)
+	if operational_state != CLEANING:
+		frappe.throw(
+			_("Bed {0} must be in Cleaning before a replacement housekeeping task can be created.").format(
+				frappe.bold(cancelled.service_unit)
+			),
+			title=_("Bed Not Cleaning"),
+		)
+	if _other_active_task_on_bed(cancelled.service_unit):
+		frappe.throw(
+			_("Bed {0} already has an active housekeeping task.").format(frappe.bold(cancelled.service_unit)),
+			title=_("Active Task Exists"),
+		)
+
+	new_name = create_bed_housekeeping_task(
+		cancelled.service_unit,
+		inpatient_record=cancelled.inpatient_record,
+	)
+	if not new_name:
+		frappe.throw(
+			_("Could not create a replacement task for bed {0}.").format(frappe.bold(cancelled.service_unit)),
+			title=_("Create Failed"),
+		)
+
+	frappe.db.set_value(
+		"Bed Housekeeping Task",
+		new_name,
+		{
+			"amended_from": cancelled.name,
+			"exception_remarks": _("Amended from {0}: {1}").format(cancelled.name, reason),
+		},
+		update_modified=True,
+	)
+	return new_name
 
 
 @frappe.whitelist()
