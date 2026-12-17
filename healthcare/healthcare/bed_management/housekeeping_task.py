@@ -343,9 +343,7 @@ def amend_cancelled_housekeeping_task(name: str, reason: str | None = None) -> s
 		)
 	if _other_active_task_on_bed(cancelled.service_unit):
 		frappe.throw(
-			_("Bed {0} already has an active housekeeping task.").format(
-				frappe.bold(cancelled.service_unit)
-			),
+			_("Bed {0} already has an active housekeeping task.").format(frappe.bold(cancelled.service_unit)),
 			title=_("Active Task Exists"),
 		)
 
@@ -355,9 +353,7 @@ def amend_cancelled_housekeeping_task(name: str, reason: str | None = None) -> s
 	)
 	if not new_name:
 		frappe.throw(
-			_("Could not create a replacement task for bed {0}.").format(
-				frappe.bold(cancelled.service_unit)
-			),
+			_("Could not create a replacement task for bed {0}.").format(frappe.bold(cancelled.service_unit)),
 			title=_("Create Failed"),
 		)
 

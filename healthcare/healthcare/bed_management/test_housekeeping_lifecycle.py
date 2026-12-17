@@ -293,6 +293,7 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		first = self._discharge_to_cleaning(bed.name)
 		cancel_housekeeping_task(first, reason="Wrong cancel.")
 		second = amend_cancelled_housekeeping_task(first, "First replacement.")
+		self.assertEqual("Open", frappe.db.get_value("Bed Housekeeping Task", second, "status"))
 		with self.assertRaises(frappe.ValidationError):
 			amend_cancelled_housekeeping_task(first, "Duplicate amend.")
 
