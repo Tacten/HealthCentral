@@ -1,4 +1,5 @@
 {
+  "version": 2,
   "skills": {
     "code-review": {
       "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
@@ -8,6 +9,7 @@
       "sourceType": "github"
     },
     "code-style": {
+      "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
       "computedHash": "6d8509225db872e34e177667332a9cfd9cb03e0d99cc925e110af602e8dae73a",
       "skillPath": "skills/code-style/SKILL.md",
       "source": "frappe/skills",
@@ -38,7 +40,8 @@
       "sourceType": "github"
     },
     "frappe-code-review": {
-      "computedHash": "0a3ccc4b78211011ca6bc5c1723be6f9170448cc72b3e6c7e9f7855a382f0fb1",
+      "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
+      "computedHash": "bd9677a53f90eb8591889a79266ed9052677d53e1756d1bff599499cffc01e72",
       "skillPath": "skills/frappe-code-review/SKILL.md",
       "source": "frappe/skills",
       "sourceType": "github"
@@ -77,6 +80,7 @@
       "sourceType": "github"
     },
     "technical-writing": {
+      "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
       "computedHash": "7896dcb3907b7b365d919be2d64af2c07876bb08f7ce6fcf184d703d39c52db8",
       "skillPath": "skills/technical-writing/SKILL.md",
       "source": "frappe/skills",
@@ -88,6 +92,5 @@
       "source": "frappe/skills",
       "sourceType": "github"
     }
-  },
-  "version": 2
+  }
 }

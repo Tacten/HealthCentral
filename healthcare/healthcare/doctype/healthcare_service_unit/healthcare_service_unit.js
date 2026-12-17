@@ -38,6 +38,25 @@ frappe.ui.form.on('Healthcare Service Unit', {
 				}
 			};
 		});
+
+		frm.trigger('update_bed_operational_readiness_help');
+	},
+	update_bed_operational_readiness_help(frm) {
+		if (!frm.doc.inpatient_occupancy || frm.doc.is_group) {
+			return;
+		}
+		const physically_occupied = frm.doc.occupancy_status === 'Occupied';
+		const empty_help = __(
+			'Whether the bed may be offered for allocation (separate from physical occupancy on the stay).',
+		);
+		const occupied_help = __(
+			'Occupancy Status shows who is in the bed. Operational readiness is not updated on admit; it still controls reservations, cleaning, maintenance, and blocking when the bed is empty. While Occupancy Status is Occupied, the bed is not offered for new admissions even if this field says Vacant.',
+		);
+		frm.set_df_property(
+			'operational_readiness',
+			'description',
+			physically_occupied ? occupied_help : empty_help,
+		);
 	},
 	set_root_readonly: function(frm) {
 		// read-only for root healthcare service unit

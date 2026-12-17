@@ -10,6 +10,11 @@ from frappe.contacts.address_and_contact import load_address_and_contact
 from frappe.utils import cint, cstr
 from frappe.utils.nestedset import NestedSet
 
+from healthcare.healthcare.bed_management.bed_unit_policy import (
+	validate_bed_attribute_changes,
+	validate_bed_deactivation_change,
+	write_pending_bed_attribute_history,
+)
 from healthcare.healthcare.bed_management.operational_readiness import (
 	VACANT,
 	record_status_history,
@@ -30,6 +35,7 @@ class HealthcareServiceUnit(NestedSet):
 	def validate(self):
 		self.set_service_unit_properties()
 		self.set_bed_warehouse()
+		self.validate_bed_unit_metadata_change()
 		self.validate_operational_readiness_change()
 
 	def autoname(self):
@@ -44,6 +50,7 @@ class HealthcareServiceUnit(NestedSet):
 		super().on_update()
 		self.validate_one_root()
 		self.write_operational_readiness_history()
+		write_pending_bed_attribute_history(self)
 
 	def on_trash(self):
 		if self.flags.on_trash_company:
@@ -60,13 +67,17 @@ class HealthcareServiceUnit(NestedSet):
 			self.occupancy_status = ""
 			self.operational_readiness = ""
 			self.operational_readiness_change_reason = ""
+			self.bed_unit_deactivated = 0
+			self.bed_category = ""
+			self.isolation_level = ""
+			self.gender_suitability = ""
 			self.service_unit_type = ""
 		elif self.service_unit_type != "":
 			service_unit_type = frappe.get_doc("Healthcare Service Unit Type", self.service_unit_type)
 			self.allow_appointments = service_unit_type.allow_appointments
 			self.inpatient_occupancy = service_unit_type.inpatient_occupancy
 
-			if self.inpatient_occupancy and self.occupancy_status != "":
+			if self.inpatient_occupancy and not self.occupancy_status:
 				self.occupancy_status = "Vacant"
 
 			if self.inpatient_occupancy and not self.operational_readiness:
@@ -74,6 +85,10 @@ class HealthcareServiceUnit(NestedSet):
 			if not self.inpatient_occupancy:
 				self.operational_readiness = ""
 				self.operational_readiness_change_reason = ""
+				self.bed_unit_deactivated = 0
+				self.bed_category = ""
+				self.isolation_level = ""
+				self.gender_suitability = ""
 
 			if service_unit_type.overlap_appointments:
 				self.overlap_appointments = True
@@ -87,6 +102,13 @@ class HealthcareServiceUnit(NestedSet):
 					_("Please set a valid Service Unit Capacity to enable Overlapping Appointments"),
 					title=_("Mandatory"),
 				)
+
+	def validate_bed_unit_metadata_change(self):
+		if not cint(self.inpatient_occupancy) or cint(self.is_group):
+			return
+		previous = None if self.is_new() else self.get_doc_before_save()
+		validate_bed_deactivation_change(self.name, previous, self)
+		validate_bed_attribute_changes(self.name, previous, self)
 
 	def validate_operational_readiness_change(self):
 		if not cint(self.inpatient_occupancy):
@@ -136,6 +158,8 @@ class HealthcareServiceUnit(NestedSet):
 			new_state,
 			reason=getattr(self.flags, "transition_reason", None),
 		)
+		self.flags.previous_operational_readiness = None
+		self.flags.transition_reason = None
 		if self.operational_readiness_change_reason:
 			frappe.db.set_value(
 				"Healthcare Service Unit",

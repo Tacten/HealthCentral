@@ -444,5 +444,7 @@ def create_pending_service_request(ip_record):
 def get_healthcare_service_unit(unit_name=None):
 	service_unit = frappe.get_doc("Healthcare Service Unit", "_Test HSU - Occupancy - _TC")
 	service_unit.occupancy_status = "Vacant"
+	if service_unit.inpatient_occupancy and hasattr(service_unit, "operational_readiness"):
+		service_unit.operational_readiness = "Vacant"
 	service_unit.save()
 	return service_unit.name

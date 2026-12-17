@@ -13,6 +13,7 @@
 		"allow_appointments",
 		"overlap_appointments",
 		"inpatient_occupancy",
+		"expected_bed_category",
 		"is_ot",
 		"is_billable",
 		"item_details",
@@ -68,6 +69,14 @@
 			"hide_days": 1,
 			"hide_seconds": 1,
 			"label": "Inpatient Occupancy"
+		},
+		{
+			"depends_on": "eval:doc.inpatient_occupancy == 1",
+			"description": "Expected inpatient bed category for admissions of this type (suitability checks).",
+			"fieldname": "expected_bed_category",
+			"fieldtype": "Select",
+			"label": "Expected Bed Category",
+			"options": "\nGeneral\nICU\nIsolation\nStep-down"
 		},
 		{
 			"bold": 1,

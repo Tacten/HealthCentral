@@ -8,7 +8,6 @@ import frappe
 from frappe import _
 from frappe.core.doctype.sms_settings.sms_settings import send_sms
 from frappe.model.document import Document
-from frappe.utils import flt
 
 from healthcare.healthcare.doctype.medication_alert_log.medication_alert_log import (
 	ACTIONS,
@@ -24,14 +23,18 @@ class HealthcareSettings(Document):
 	def validate_medication_alert_severities(self):
 		validate_medication_alert_actions(self)
 
-	def validate_bed_capacity_thresholds(self):
-		warning = flt(self.bed_capacity_warning_threshold)
-		critical = flt(self.bed_capacity_critical_threshold)
-		if flt(critical) <= flt(warning):
-			frappe.throw(
-				_("Critical bed capacity threshold must be greater than the warning threshold."),
-				title=_("Invalid Bed Capacity Thresholds"),
-			)
+	def validate_bed_event_notification_roles(self):
+		known = {role.name for role in frappe.get_all("Role", fields=["name"])}
+		for row in self.get("bed_event_notification_settings") or []:
+			raw = (row.notify_roles or "").strip()
+			if not raw:
+				continue
+			for role in (part.strip() for part in raw.split(",")):
+				if role and role not in known:
+					frappe.throw(
+						_("Unknown role {0} in bed event notification settings.").format(frappe.bold(role)),
+						title=_("Invalid Role"),
+					)
 
 	def validate(self):
 		for key in [
@@ -45,7 +48,7 @@ class HealthcareSettings(Document):
 			frappe.db.set_default(key, self.get(key, ""))
 
 		self.validate_medication_alert_severities()
-		self.validate_bed_capacity_thresholds()
+		self.validate_bed_event_notification_roles()
 
 		if self.collect_registration_fee:
 			if self.registration_fee <= 0:
