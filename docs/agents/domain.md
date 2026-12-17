@@ -4,7 +4,8 @@ How the engineering skills should consume this repo's domain documentation when 
 
 ## Before exploring, read these
 
-- **Healthcare / Frappe app**: follow `.cursor/rules/frappe-skills.mdc` and skills under `.cursor/skills/` (frappe-app-dev, code-style, technical-writing).
+- **Healthcare / Frappe app**: follow `.cursor/rules/frappe-skills.mdc` and skills under `.cursor/skills/` (frappe-app-dev, code-style, technical-writing, frappe-code-review).
+- **Engineering workflow**: `implement`, `tdd`, and `code-review` (mattpocock/skills) for spec-driven delivery and review.
 - **Bed Management**: `docs/bed-management/GLOSSARY.md`, `docs/bed-management/functional-specification-consolidated.md`, `docs/bed-management/traceability-register.md`.
 - **`docs/adr/`**: read ADRs that touch the area you're about to work in (for example `0001-bed-management-dual-layer-status.md`, `0002-bed-management-fhir-mapping.md`).
 
