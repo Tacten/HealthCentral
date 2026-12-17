@@ -57,7 +57,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "user",
    "fieldname": "performed_by",
    "fieldtype": "Link",
    "label": "Performed By",
