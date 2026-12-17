@@ -1,0 +1,11 @@
+{
+  "files": [
+    ".agents/skills/frappe-code-review/SKILL.md",
+    ".agents/skills/code-style/SKILL.md",
+    ".agents/skills/deep-app-audit/quality/_conventions.md",
+    ".agents/skills/deep-app-audit/security/_conventions.md",
+    "healthcare/hooks.py",
+    "healthcare/patches.txt",
+    "healthcare/modules.txt"
+  ]
+}

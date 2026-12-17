@@ -1,0 +1,37 @@
+{
+ "actions": [],
+ "creation": "2026-03-26 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": ["override_type", "permitted_roles"],
+ "fields": [
+  {
+   "fieldname": "override_type",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Override Type",
+   "options": "Operational Readiness\nReservation Overlap\nSuitability\nStatus",
+   "reqd": 1
+  },
+  {
+   "description": "Comma-separated role names allowed to perform this override.",
+   "fieldname": "permitted_roles",
+   "fieldtype": "Small Text",
+   "in_list_view": 1,
+   "label": "Permitted Roles"
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-03-26 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Healthcare",
+ "name": "Bed Override Permission",
+ "owner": "Administrator",
+ "permissions": [],
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "states": []
+}

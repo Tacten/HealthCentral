@@ -38,6 +38,7 @@
   "medical_department",
   "admission_ordered_for",
   "admission_service_unit_type",
+  "required_isolation_level",
   "admission_nursing_checklist_template",
   "discharge_nursing_checklist_template",
   "expected_length_of_stay",
@@ -333,6 +334,13 @@
    "fieldname": "sb_inpatient_occupancy",
    "fieldtype": "Tab Break",
    "label": "Inpatient Occupancy"
+  },
+  {
+   "default": "None",
+   "fieldname": "required_isolation_level",
+   "fieldtype": "Select",
+   "label": "Required Isolation Level",
+   "options": "None\nContact\nDroplet\nAirborne"
   },
   {
    "fieldname": "admission_service_unit_type",
