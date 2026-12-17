@@ -9,7 +9,10 @@ from frappe import _
 from frappe.utils import now_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.api.nursing_common import WardScope
-from healthcare.healthcare.bed_management.operational_readiness import VACANT
+from healthcare.healthcare.bed_management.operational_readiness import READY, VACANT
+
+# Board pill label when a patient is in the bed but operational readiness was not updated.
+BOARD_OCCUPIED = "Occupied"
 
 BED_BOARD_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
 BOARD_ROLES = BED_BOARD_ADMIN_ROLES | {"Nursing User", "Physician"}
@@ -162,15 +165,29 @@ def _patient_display(occupancy: dict) -> dict:
 	return payload
 
 
-def build_summary(beds: list[dict]) -> dict:
+def _row_is_physically_occupied(row: dict) -> bool:
+	if row.get("occupancy_status") == "Occupied":
+		return True
+	occupancy = row.get("occupancy")
+	return bool(occupancy and occupancy.get("occupied"))
+
+
+def display_readiness_for_board(row: dict) -> str:
+	"""Operational readiness for UI; physical occupancy overrides stale Vacant/Ready."""
+	operational = row.get("operational_readiness") or VACANT
+	if _row_is_physically_occupied(row) and operational in (VACANT, READY):
+		return BOARD_OCCUPIED
+	return operational
+
+
+def build_summary(board_rows: list[dict]) -> dict:
 	by_state: Counter[str] = Counter()
-	for bed in beds:
-		state = bed.get("operational_readiness") or VACANT
-		by_state[state] += 1
+	for row in board_rows:
+		by_state[display_readiness_for_board(row)] += 1
 	return {
-		"total": len(beds),
+		"total": len(board_rows),
 		"by_operational_readiness": dict(by_state),
-		"physically_occupied": sum(1 for bed in beds if bed.get("occupancy_status") == "Occupied"),
+		"physically_occupied": sum(1 for row in board_rows if _row_is_physically_occupied(row)),
 	}
 
 
@@ -243,9 +260,10 @@ def get_bed_board(ward: str) -> dict:
 			row["occupancy"] = _patient_display(occ)
 		elif bed.occupancy_status == "Occupied":
 			row["occupancy"] = {"occupied": True, "phi_visible": False}
+		row["display_readiness"] = display_readiness_for_board(row)
 		board_rows.append(row)
 
-	summary = build_summary(beds)
+	summary = build_summary(board_rows)
 	return {
 		"ward": ward,
 		"summary": summary,

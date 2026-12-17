@@ -13,9 +13,12 @@ frappe.pages["inpatient-bed-board"].on_page_hide = function (wrapper) {
 	wrapper.bed_board?.on_page_hide();
 };
 
+const PHYSICAL_OCCUPIED_INDICATOR = "cyan";
+
 const READINESS_ORDER = [
 	"Vacant",
 	"Ready for allocation",
+	"Occupied",
 	"Reserved",
 	"Cleaning",
 	"Maintenance",
@@ -26,6 +29,7 @@ const READINESS_ORDER = [
 const READINESS_INDICATOR = {
 	Vacant: "green",
 	"Ready for allocation": "blue",
+	Occupied: PHYSICAL_OCCUPIED_INDICATOR,
 	Reserved: "orange",
 	Cleaning: "yellow",
 	Maintenance: "red",
@@ -33,15 +37,13 @@ const READINESS_INDICATOR = {
 	"Held for return": "purple",
 };
 
-const PHYSICAL_OCCUPIED_INDICATOR = "cyan";
-
 const LEGEND_ITEMS = [
 	{ label: __("Vacant"), color: "green" },
 	{ label: __("Ready for allocation"), color: "blue" },
 	{ label: __("Reserved"), color: "orange" },
 	{ label: __("Cleaning"), color: "yellow" },
 	{ label: __("Maintenance"), color: "red" },
-	{ label: __("Physically occupied"), color: PHYSICAL_OCCUPIED_INDICATOR },
+	{ label: __("Occupied (patient in bed)"), color: PHYSICAL_OCCUPIED_INDICATOR },
 ];
 
 class InpatientBedBoard {
@@ -114,7 +116,7 @@ class InpatientBedBoard {
 		).join("");
 		container.html(`
 			<span class="bed-board-legend__title text-muted small">${__(
-				"Colour key — operational readiness; left bar is cyan when the bed is physically occupied.",
+				"Colour key — operational readiness; cyan Occupied when a patient is in the bed.",
 			)}</span>
 			<div class="bed-board-legend__items">${items}</div>
 		`);
@@ -230,10 +232,9 @@ class InpatientBedBoard {
 	}
 
 	card_border_class(bed) {
-		if (bed.occupancy_status === "Occupied") {
-			return PHYSICAL_OCCUPIED_INDICATOR;
-		}
-		return this.readiness_indicator(bed.operational_readiness || __("Vacant"));
+		return this.readiness_indicator(
+			bed.display_readiness || bed.operational_readiness || "Vacant",
+		);
 	}
 
 	is_all_wards_view() {
@@ -303,7 +304,9 @@ class InpatientBedBoard {
 	}
 
 	render_bed_card(bed) {
-		const readiness = bed.operational_readiness || __("Vacant");
+		const readiness =
+			bed.display_readiness || bed.operational_readiness || "Vacant";
+		const readiness_label = readiness === "Occupied" ? __("Occupied") : readiness;
 		const indicator = this.readiness_indicator(readiness);
 		const border_class = this.card_border_class(bed);
 		const occ = bed.occupancy;
@@ -340,12 +343,13 @@ class InpatientBedBoard {
 			)}</div>`;
 		}
 
-		const physical_badge =
-			bed.occupancy_status === "Occupied"
-				? `<span class="indicator-pill ${PHYSICAL_OCCUPIED_INDICATOR} filterable no-indicator-dot bed-board-card__tag">${__(
-						"Physical: Occupied",
-				  )}</span>`
-				: "";
+		const show_physical_note =
+			bed.occupancy_status === "Occupied" && readiness !== "Occupied";
+		const physical_badge = show_physical_note
+			? `<span class="indicator-pill ${PHYSICAL_OCCUPIED_INDICATOR} filterable no-indicator-dot bed-board-card__tag">${__(
+					"Physical: Occupied",
+			  )}</span>`
+			: "";
 
 		const block_html = bed.block_reason
 			? `<div class="bed-board-card__note text-muted small">${frappe.utils.escape_html(
@@ -362,7 +366,7 @@ class InpatientBedBoard {
 							${frappe.utils.escape_html(bed.label)}
 						</a>
 						<span class="indicator-pill ${indicator} filterable no-indicator-dot ellipsis">
-							${frappe.utils.escape_html(readiness)}
+							${frappe.utils.escape_html(readiness_label)}
 						</span>
 					</header>
 					${patient_html}

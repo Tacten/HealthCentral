@@ -62,6 +62,15 @@ class TestBedBoard(HealthcareTestSuite):
 		data = get_bed_board(self.ward)
 		occupied = next(row for row in data["beds"] if row["service_unit"] == self.bed)
 		self.assertTrue(occupied["occupancy"]["phi_visible"])
+		self.assertEqual(occupied["display_readiness"], "Occupied")
+		self.assertNotEqual(occupied["display_readiness"], occupied["operational_readiness"])
+
+	def test_summary_counts_occupied_beds_separately_from_vacant(self):
+		frappe.set_user("Administrator")
+		data = get_bed_board(self.ward)
+		by_state = data["summary"]["by_operational_readiness"]
+		self.assertGreater(by_state.get("Occupied", 0), 0)
+		self.assertEqual(data["summary"]["physically_occupied"], by_state.get("Occupied", 0))
 
 	def test_ward_nurse_denied_other_ward_without_phi(self):
 		self.assign_nurse_to(OTHER_WARD)
