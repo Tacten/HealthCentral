@@ -1,0 +1,9 @@
+{
+  "strictness": 2,
+  "statusCheck": true,
+  "ignorePatterns": "*.md\n!.agents/**\n**/fixtures/*.json\n**/locale/*.po\n**/public/dist/**",
+  "patternRepositories": [
+    "frappe/frappe",
+    "frappe/erpnext"
+  ]
+}

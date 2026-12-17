@@ -217,7 +217,7 @@ class WardScope:
 			return False
 		if not self.restricted():
 			return True
-		from healthcare.healthcare.bed_management.ward_scope import resolve_board_ward
+		from healthcare.healthcare.api.bed_board import resolve_board_ward
 
 		for unit in self.assigned_units():
 			if resolve_board_ward(unit) == ward:

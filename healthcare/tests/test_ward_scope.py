@@ -78,6 +78,18 @@ class TestWardScope(HealthcareTestSuite):
 
 		ChartAccess(self.outpatient, "Clinical Procedure", procedure).to_read()
 
+	def test_a_ward_nurse_may_view_their_ward_on_the_board(self):
+		from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import (
+			get_healthcare_service_unit,
+		)
+
+		self.assign_nurse_to(WARD)
+		ward = frappe.db.get_value(
+			"Healthcare Service Unit", get_healthcare_service_unit(), "parent_healthcare_service_unit"
+		)
+		self.assertTrue(WardScope().may_view_ward(ward))
+		self.assertFalse(WardScope().may_view_ward(OTHER_WARD))
+
 	def test_the_patient_search_only_finds_the_ward(self):
 		from healthcare.healthcare.api.nursing import find_patients
 
