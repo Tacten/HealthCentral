@@ -8,7 +8,16 @@ import math
 
 import frappe
 from frappe import _
-from frappe.utils import cint, cstr, flt, get_link_to_form, getdate, rounded, time_diff_in_hours
+from frappe.utils import (
+	cint,
+	cstr,
+	flt,
+	get_datetime,
+	get_link_to_form,
+	getdate,
+	rounded,
+	time_diff_in_hours,
+)
 from frappe.utils.formatters import format_value
 
 from erpnext.setup.utils import insert_record
@@ -505,6 +514,7 @@ def get_inpatient_services_to_invoice(patient, company):
 				continue
 
 			check_out = inpatient_occupancy.check_out or frappe.utils.now_datetime()
+			billing_cutoff = check_out
 			hours_occupied = flt(time_diff_in_hours(check_out, inpatient_occupancy.check_in), 2)
 			qty = 0.5
 			if hours_occupied > 0:
@@ -524,6 +534,7 @@ def get_inpatient_services_to_invoice(patient, company):
 					"service": service_unit_type.item,
 					"qty": qty,
 					"date": inpatient_occupancy.scheduled_date,
+					"billing_cutoff": get_datetime(billing_cutoff).strftime("%Y-%m-%d %H:%M:%S"),
 				}
 			)
 

@@ -360,11 +360,12 @@ let admit_patient_dialog = function (frm) {
 	};
 	dialog.fields_dict["service_unit"].get_query = function () {
 		return {
+			query:
+				"healthcare.healthcare.doctype.inpatient_record.inpatient_record.query_allocatable_service_units_for_admission",
 			filters: {
-				is_group: 0,
+				patient: frm.doc.patient,
 				company: frm.doc.company,
 				service_unit_type: dialog.get_value("service_unit_type"),
-				occupancy_status: "Vacant",
 			},
 		};
 	};
@@ -469,10 +470,12 @@ let transfer_patient_dialog = function (frm) {
 	};
 	dialog.fields_dict["service_unit"].get_query = function () {
 		return {
+			query:
+				"healthcare.healthcare.doctype.inpatient_record.inpatient_record.query_allocatable_service_units_for_admission",
 			filters: {
-				is_group: 0,
+				patient: frm.doc.patient,
+				company: frm.doc.company,
 				service_unit_type: dialog.get_value("service_unit_type"),
-				occupancy_status: "Vacant",
 			},
 		};
 	};
@@ -613,10 +616,12 @@ let transfer_for_procedure_dialog = function (frm) {
 	};
 	dialog.fields_dict["service_unit"].get_query = function () {
 		return {
+			query:
+				"healthcare.healthcare.doctype.inpatient_record.inpatient_record.query_allocatable_service_units_for_admission",
 			filters: {
-				is_group: 0,
+				patient: frm.doc.patient,
+				company: frm.doc.company,
 				service_unit_type: dialog.get_value("service_unit_type"),
-				occupancy_status: "Vacant",
 			},
 		};
 	};
