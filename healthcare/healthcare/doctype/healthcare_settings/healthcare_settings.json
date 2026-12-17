@@ -41,10 +41,10 @@
   "do_not_bill_inpatient_encounters",
   "bed_management_settings_section",
   "bed_restrict_allocatable_to_vacant",
-  "bed_reservation_default_hours",
-  "column_break_bed_notif",
-  "bed_event_notifications_section",
-  "bed_event_notification_settings",
+  "bed_reservation_enabled",
+  "bed_reservation_grace_hours",
+  "bed_post_discharge_cleaning_required",
+  "column_break_bed_mgmt",
   "orders_tab",
   "default_intent",
   "column_break_1oy0",
@@ -372,26 +372,26 @@
    "label": "Restrict Allocatable Beds to Vacant Only"
   },
   {
-   "default": "24",
-   "description": "Default reservation window when a bed is marked Reserved without an explicit end time.",
-   "fieldname": "bed_reservation_default_hours",
-   "fieldtype": "Int",
-   "label": "Default Bed Reservation Hours"
+   "default": "0",
+   "description": "When enabled, authorised users can reserve inpatient beds for planned admissions.",
+   "fieldname": "bed_reservation_enabled",
+   "fieldtype": "Check",
+   "label": "Enable Bed Reservations"
   },
   {
-   "fieldname": "column_break_bed_notif",
-   "fieldtype": "Column Break"
+   "default": "4",
+   "depends_on": "eval:doc.bed_reservation_enabled",
+   "description": "Hours after expected admission before an unlinked reservation expires.",
+   "fieldname": "bed_reservation_grace_hours",
+   "fieldtype": "Float",
+   "label": "Reservation Grace Period (Hours)"
   },
   {
-   "fieldname": "bed_event_notifications_section",
-   "fieldtype": "Section Break",
-   "label": "Bed Event Notifications"
-  },
-  {
-   "fieldname": "bed_event_notification_settings",
-   "fieldtype": "Table",
-   "label": "Bed Event Notifications",
-   "options": "Bed Event Notification Setting"
+   "default": "1",
+   "description": "When enabled, beds enter Cleaning with a housekeeping task after completed discharge. When disabled, beds move to Ready or Vacant per allocatable settings.",
+   "fieldname": "bed_post_discharge_cleaning_required",
+   "fieldtype": "Check",
+   "label": "Require Post-Discharge Cleaning"
   },
   {
    "fieldname": "column_break_bed_mgmt",

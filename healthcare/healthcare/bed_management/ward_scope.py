@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import frappe
+from frappe import _
 
 from healthcare.healthcare.api.nursing_common import WardScope
 
@@ -48,6 +49,10 @@ def user_may_view_service_unit(service_unit: str | None, user: str | None = None
 	if not scope.restricted():
 		return True
 	ward = resolve_board_ward(service_unit)
-	if not ward:
-		return False
-	return ward in scope.units() or service_unit in scope.units()
+	return scope.may_view_ward(ward) if ward else False
+
+
+def assert_transport_scope(origin: str | None, destination: str | None, user: str | None = None) -> None:
+	if user_may_view_service_unit(origin, user) or user_may_view_service_unit(destination, user):
+		return
+	frappe.throw(_("You do not have access to this transport request."), frappe.PermissionError)
