@@ -154,8 +154,16 @@ def record_overlap_override_audit(
 			"action": "Overlap Override",
 			"detail": _("Allowed overlap with reservations: {0}").format(", ".join(overlapping_names)),
 			"reason": reason,
+			"performed_by": _audit_performed_by(),
 		}
 	).insert(ignore_permissions=True)
+
+
+def _audit_performed_by() -> str:
+	user = frappe.session.user
+	if user and frappe.db.exists("User", user):
+		return user
+	return "Administrator"
 
 
 def record_reservation_audit(
@@ -173,6 +181,7 @@ def record_reservation_audit(
 			"action": action,
 			"reason": reason,
 			"detail": detail,
+			"performed_by": _audit_performed_by(),
 		}
 	).insert(ignore_permissions=True)
 
@@ -273,7 +282,9 @@ def release_reservation_doc(reservation, *, status: str, reason: str | None, act
 	)
 	reservation.status = status
 	record_reservation_audit(reservation.name, reservation.service_unit, action, reason=reason)
-	if action == "Complete on Admit" and has_active_physical_occupancy(reservation.service_unit):
+	if has_active_physical_occupancy(reservation.service_unit) and reservation_has_active_allocation(
+		reservation
+	):
 		clear_reserved_operational_state_after_admission(reservation.service_unit, reason=reason)
 	else:
 		release_bed_from_reservation(reservation.service_unit, reason=reason)

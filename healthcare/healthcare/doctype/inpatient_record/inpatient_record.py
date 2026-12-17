@@ -696,6 +696,9 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
 		for inpat_occup in inpatient_record.inpatient_occupancies
 	):
+		from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
+
+		complete_reservations_for_admission(inpatient_record.patient, service_unit)
 		return
 
 	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
@@ -742,6 +745,50 @@ def patient_leave_service_unit(inpatient_record, check_out, leave_from):
 					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
 				)
 	inpatient_record.save(ignore_permissions=True)
+
+
+@frappe.whitelist()
+@frappe.validate_and_sanitize_search_inputs
+def query_allocatable_service_units_for_admission(
+	doctype: str | None,
+	txt: str,
+	searchfield: str | None,
+	start: int,
+	page_len: int,
+	filters: dict | None,
+):
+	"""Link query for admit/transfer beds in the open allocatable pool for this patient."""
+	from healthcare.healthcare.bed_management.operational_readiness import is_bed_in_open_allocatable_pool
+
+	filters = filters or {}
+	patient = filters.get("patient")
+	if not patient:
+		return []
+
+	hsu = frappe.qb.DocType("Healthcare Service Unit")
+	query = (
+		frappe.qb.from_(hsu)
+		.select(hsu.name)
+		.where(hsu.is_group == 0)
+		.where(hsu.inpatient_occupancy == 1)
+	)
+
+	if filters.get("company"):
+		query = query.where(hsu.company == filters["company"])
+	if filters.get("service_unit_type"):
+		query = query.where(hsu.service_unit_type == filters["service_unit_type"])
+
+	if txt:
+		query = query.where(hsu.name.like(f"%{txt}%"))
+
+	candidates = [row[0] for row in query.run()]
+	matches = [
+		name
+		for name in candidates
+		if is_bed_in_open_allocatable_pool(name, patient=patient)
+	]
+	matches.sort()
+	return [[name] for name in matches[start : start + page_len]]
 
 
 @frappe.whitelist()
