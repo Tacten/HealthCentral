@@ -320,12 +320,12 @@ class InpatientBedBoard {
 				? `<span class="bed-board-card__elapsed text-muted small">${__(
 						"In bed {0}",
 						[elapsed],
-					)}</span>`
+				  )}</span>`
 				: "";
 			const scheduled = occ.discharge_scheduled
 				? `<span class="indicator-pill orange filterable no-indicator-dot bed-board-card__tag">${__(
 						"Discharge scheduled",
-					)}</span>`
+				  )}</span>`
 				: "";
 			patient_html = `
 					<div class="bed-board-card__patient">
@@ -353,12 +353,12 @@ class InpatientBedBoard {
 				? `<span class="bed-board-card__elapsed text-muted small">${__(
 						"Expected admission {0}",
 						[expected],
-					)}</span>`
+				  )}</span>`
 				: "";
 			const reservation_link = bed.reservation.bed_reservation
 				? `<a class="text-muted small" href="/app/bed-reservation/${encodeURIComponent(
 						bed.reservation.bed_reservation,
-					)}">${__("Reservation")}</a>`
+				  )}">${__("Reservation")}</a>`
 				: "";
 			patient_html = `
 					<div class="bed-board-card__patient">
@@ -380,13 +380,13 @@ class InpatientBedBoard {
 		const physical_badge = show_physical_note
 			? `<span class="indicator-pill ${PHYSICAL_OCCUPIED_INDICATOR} filterable no-indicator-dot bed-board-card__tag">${__(
 					"Physical: Occupied",
-				)}</span>`
+			  )}</span>`
 			: "";
 
 		const block_html = bed.block_reason
 			? `<div class="bed-board-card__note text-muted small">${frappe.utils.escape_html(
 					bed.block_reason,
-				)}</div>`
+			  )}</div>`
 			: "";
 
 		return `
