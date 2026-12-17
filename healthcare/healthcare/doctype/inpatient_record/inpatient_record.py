@@ -155,10 +155,14 @@ class InpatientRecord(Document):
 		transfer_reason=None,
 	):
 		if txred:
+			from healthcare.healthcare.bed_management.transfer_approval import (
+				active_ward_bed,
+				record_procedure_transfer_history,
+			)
+
 			if service_unit:
 				_assert_procedure_transfer_destination(service_unit)
-			if leave_from:
-				patient_leave_service_unit(self, check_in, leave_from)
+			ward_bed = active_ward_bed(self)
 			if service_unit:
 				transfer_patient(
 					self,
@@ -166,6 +170,14 @@ class InpatientRecord(Document):
 					check_in,
 					txred,
 					suitability_override_reason=suitability_override_reason,
+				)
+			if service_unit and ward_bed:
+				record_procedure_transfer_history(
+					self,
+					ward_bed,
+					service_unit,
+					check_in,
+					transfer_reason=transfer_reason,
 				)
 			return
 
@@ -751,6 +763,14 @@ def transfer_patient(
 	item_line.check_in = check_in
 	if txred:
 		item_line.transferred_for_procedure = 1
+		for inpat_occup in inpatient_record.inpatient_occupancies:
+			if not inpat_occup.left and not inpat_occup.transferred_for_procedure:
+				from healthcare.healthcare.bed_management.operational_readiness import (
+					apply_procedure_home_bed_hold,
+				)
+
+				apply_procedure_home_bed_hold(inpat_occup.service_unit)
+				break
 
 	inpatient_record.save(ignore_permissions=True)
 
@@ -776,6 +796,7 @@ def _assert_procedure_transfer_destination(service_unit: str) -> None:
 
 
 def patient_leave_service_unit(inpatient_record, check_out, leave_from):
+	released_holds: list[str] = []
 	if inpatient_record.inpatient_occupancies:
 		for inpatient_occupancy in inpatient_record.inpatient_occupancies:
 			if inpatient_occupancy.left != 1 and inpatient_occupancy.service_unit == leave_from:
@@ -784,7 +805,13 @@ def patient_leave_service_unit(inpatient_record, check_out, leave_from):
 				frappe.db.set_value(
 					"Healthcare Service Unit", inpatient_occupancy.service_unit, "occupancy_status", "Vacant"
 				)
+				released_holds.append(inpatient_occupancy.service_unit)
 	inpatient_record.save(ignore_permissions=True)
+	if released_holds:
+		from healthcare.healthcare.bed_management.operational_readiness import clear_procedure_home_bed_hold
+
+		for service_unit in released_holds:
+			clear_procedure_home_bed_hold(service_unit)
 
 
 @frappe.whitelist()

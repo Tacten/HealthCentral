@@ -81,6 +81,31 @@ def patient_on_service_unit(inpatient_record, service_unit: str) -> bool:
 	return False
 
 
+def departing_active_procedure_bed(inpatient_record, leave_from: str | None) -> bool:
+	"""True when closing `leave_from` ends an active procedure occupancy row."""
+	if not leave_from:
+		return False
+	return active_procedure_bed(inpatient_record) == leave_from
+
+
+def is_duplicate_transfer_event(
+	inpatient_record, from_service_unit: str, to_service_unit: str, check_in
+) -> bool:
+	"""True only when the latest history row matches this same transfer event (retry/idempotency)."""
+	last_name = frappe.db.get_value(
+		"Inpatient Transfer History",
+		{"inpatient_record": inpatient_record.name},
+		"name",
+		order_by="completed_on desc, creation desc",
+	)
+	if not last_name:
+		return False
+	last_row = frappe.get_doc("Inpatient Transfer History", last_name)
+	if last_row.from_service_unit != from_service_unit or last_row.to_service_unit != to_service_unit:
+		return False
+	return get_datetime(last_row.check_in) == get_datetime(check_in)
+
+
 def assert_transfer_reason(transfer_reason: str | None) -> None:
 	if transfer_reason_required() and not (transfer_reason or "").strip():
 		frappe.throw(_("Transfer reason is required."), title=_("Reason Required"))
@@ -145,6 +170,13 @@ def process_patient_transfer(
 		}
 
 	_validate_transfer_suitability(inpatient_record, service_unit, suitability_override_reason)
+	sequence_exempt = departing_active_procedure_bed(inpatient_record, leave_from)
+	if active_procedure_bed(inpatient_record) == leave_from:
+		_release_held_ward_beds(
+			inpatient_record,
+			check_in,
+			keep_service_unit=service_unit,
+		)
 	if leave_from:
 		patient_leave_service_unit(inpatient_record, check_in, leave_from)
 	transfer_patient(
@@ -159,6 +191,7 @@ def process_patient_transfer(
 		service_unit,
 		check_in,
 		transfer_reason=transfer_reason,
+		sequence_exempt=sequence_exempt,
 	)
 	return None
 
@@ -268,12 +301,13 @@ def reject_transfer_request(name: str, rejection_reason: str | None = None) -> N
 
 def cancel_transfer_request(name: str, cancellation_reason: str | None = None) -> None:
 	reason = (cancellation_reason or "").strip()
-	frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
 	status = frappe.db.get_value("Inpatient Transfer Request", name, "status", for_update=True)
 	if status not in (STATUS_PENDING_APPROVAL, STATUS_PENDING_ARRIVAL):
 		frappe.throw(_("Only pending transfer requests can be cancelled."))
 	request = frappe.get_doc("Inpatient Transfer Request", name)
-	if not _user_may_cancel_pending_transfer(request):
+	if set(frappe.get_roles()).intersection(TRANSFER_ADMIN_ROLES):
+		frappe.has_permission("Inpatient Transfer Request", "write", name, throw=True)
+	elif not _user_may_cancel_pending_transfer(request):
 		frappe.throw(_("You cannot cancel this transfer request."), frappe.PermissionError)
 
 	updates = {
@@ -336,6 +370,7 @@ def _complete_transfer_request(request) -> None:
 		request.to_service_unit,
 		request.suitability_override_reason,
 	)
+	sequence_exempt = departing_active_procedure_bed(inpatient_record, request.from_service_unit)
 	if active_procedure_bed(inpatient_record) == request.from_service_unit:
 		_release_held_ward_beds(
 			inpatient_record,
@@ -356,6 +391,7 @@ def _complete_transfer_request(request) -> None:
 		check_in,
 		transfer_reason=request.transfer_reason,
 		transfer_request=request.name,
+		sequence_exempt=sequence_exempt,
 	)
 	request.db_set(
 		{
@@ -392,6 +428,26 @@ def _validate_transfer_suitability(
 	)
 
 
+def record_procedure_transfer_history(
+	inpatient_record,
+	ward_bed: str,
+	procedure_bed: str,
+	check_in,
+	*,
+	transfer_reason: str | None = None,
+) -> None:
+	"""Record ward → procedure leg without closing the home bed occupancy (BR-06)."""
+	if ward_bed == procedure_bed:
+		return
+	record_transfer_history(
+		inpatient_record,
+		ward_bed,
+		procedure_bed,
+		check_in,
+		transfer_reason=transfer_reason,
+	)
+
+
 def record_transfer_history(
 	inpatient_record,
 	from_service_unit: str,
@@ -400,7 +456,11 @@ def record_transfer_history(
 	*,
 	transfer_reason: str | None = None,
 	transfer_request: str | None = None,
+	sequence_exempt: bool = False,
 ) -> None:
+	if is_duplicate_transfer_event(inpatient_record, from_service_unit, to_service_unit, check_in):
+		return
+
 	last = frappe.db.get_value(
 		"Inpatient Transfer History",
 		{"inpatient_record": inpatient_record.name},
@@ -409,7 +469,7 @@ def record_transfer_history(
 	)
 	if last:
 		last_row = frappe.get_doc("Inpatient Transfer History", last)
-		skip_sequence = bool(
+		still_at_procedure = bool(
 			frappe.db.exists(
 				"Inpatient Occupancy",
 				{
@@ -420,7 +480,7 @@ def record_transfer_history(
 				},
 			)
 		)
-		if not skip_sequence and last_row.to_service_unit != from_service_unit:
+		if not sequence_exempt and not still_at_procedure and last_row.to_service_unit != from_service_unit:
 			frappe.throw(
 				_(
 					"Transfer history is out of sequence: expected source {0} after last destination {1}."
