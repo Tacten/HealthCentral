@@ -44,7 +44,9 @@ doctype_js = {
 	"Sales Invoice": "public/js/sales_invoice.js",
 	"Healthcare Practitioner": "public/js/healthcare_practitioner.js",
 }
-# doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
+doctype_list_js = {
+	"Bed Housekeeping Task": ("healthcare/doctype/bed_housekeeping_task/bed_housekeeping_task_list.js"),
+}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
 
@@ -105,16 +107,29 @@ after_migrate = "healthcare.after_migrate.execute_migrate"
 # -----------
 # Permissions evaluated in scripted ways
 
-# permission_query_conditions = {
-# 	"Event": "frappe.desk.doctype.event.event.get_permission_query_conditions",
-# }
-#
-# has_permission = {
-# 	"Event": "frappe.desk.doctype.event.event.has_permission",
-# }
-# has_permission = {
-# 	"*": "healthcare.permissions.check_permission",
-# }
+permission_query_conditions = {
+	"Bed Housekeeping Task": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_task_query"
+	),
+	"Bed Maintenance Task": (
+		"healthcare.healthcare.bed_management.maintenance_permissions.maintenance_task_query"
+	),
+	"Healthcare Service Unit": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_service_unit_query"
+	),
+}
+
+has_permission = {
+	"Bed Housekeeping Task": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_task_permission"
+	),
+	"Bed Maintenance Task": (
+		"healthcare.healthcare.bed_management.maintenance_permissions.has_maintenance_task_permission"
+	),
+	"Healthcare Service Unit": (
+		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_service_unit_permission"
+	),
+}
 
 # DocType Class
 # ---------------
@@ -172,6 +187,8 @@ scheduler_events = {
 	],
 	"hourly": [
 		"healthcare.healthcare.api.nursing_tasks.lapse_missed_tasks",
+		"healthcare.healthcare.bed_management.bed_reservation.expire_due_bed_reservations",
+		"healthcare.healthcare.bed_management.housekeeping_task.refresh_overdue_housekeeping_tasks",
 	],
 	"daily": [
 		"healthcare.healthcare.doctype.patient_appointment.patient_appointment.update_appointment_status",

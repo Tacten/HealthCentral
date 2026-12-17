@@ -50,7 +50,7 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Action",
-   "options": "Admit\nTransfer",
+   "options": "Admit\nTransfer\nDischarge Barrier Override",
    "read_only": 1,
    "reqd": 1
   },
