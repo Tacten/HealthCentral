@@ -1,5 +1,13 @@
 {
+  "version": 2,
   "skills": {
+    "code-review": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "1bcd7a01fbe7aac807def8ae9248b2c30ee8ccf0c4b66971de1b2f44eb8fcd9f",
+      "skillPath": "skills/engineering/code-review/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "code-style": {
       "commit": "d213dce39942c969293e9fe7feb96ab33cbba25c",
       "computedHash": "6d8509225db872e34e177667332a9cfd9cb03e0d99cc925e110af602e8dae73a",
@@ -38,16 +46,37 @@
       "source": "frappe/skills",
       "sourceType": "github"
     },
+    "implement": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "abe188a500831f368a485445255512b072da7c136d9be3ff3bc20c23b6109ee8",
+      "skillPath": "skills/engineering/implement/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "resolve-backport-conflicts": {
       "computedHash": "caa4526fb84371427882f5b5a2da82f5415ca5898ceaa4768e1db9cbd0759f02",
       "skillPath": "skills/resolve-backport-conflicts/SKILL.md",
       "source": "frappe/skills",
       "sourceType": "github"
     },
+    "setup-matt-pocock-skills": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "51a3ffdded8e68675ab49ea3d14079b73d1d9f7c0a3ba553d290d3ca05e8d415",
+      "skillPath": "skills/engineering/setup-matt-pocock-skills/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
+    },
     "ship-it": {
       "computedHash": "85d7f3105ae49a4fe4f45f1d4b5fdfea1f5331133009d3d9261e57212f6c14ab",
       "skillPath": "skills/ship-it/SKILL.md",
       "source": "frappe/skills",
+      "sourceType": "github"
+    },
+    "tdd": {
+      "commit": "4cf254eb8ad1036500595515332f8b3030c25cce",
+      "computedHash": "bffd3030bb0bf970d839dbff3e643492a45932d2a33e61edc8f193f4f69159a1",
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "mattpocock/skills",
       "sourceType": "github"
     },
     "technical-writing": {
@@ -63,6 +92,5 @@
       "source": "frappe/skills",
       "sourceType": "github"
     }
-  },
-  "version": 2
+  }
 }

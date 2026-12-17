@@ -1,0 +1,66 @@
+# Copyright (c) 2025, Tacten and contributors
+
+from __future__ import annotations
+
+from datetime import datetime
+
+import frappe
+from frappe.utils import get_datetime, now_datetime
+
+
+def billing_cutoff_from_invoice_item(invoice_item) -> datetime:
+	if invoice_item and invoice_item.get("name"):
+		creation = frappe.db.get_value("Sales Invoice Item", invoice_item.name, "creation")
+		if creation:
+			return get_datetime(creation)
+	if invoice_item and invoice_item.get("creation"):
+		return get_datetime(invoice_item.creation)
+	return now_datetime()
+
+
+def close_invoiced_open_occupancy(occupancy_name: str, *, invoice_item=None) -> bool:
+	"""Close the billed interval; continue the stay only while the patient is still admitted."""
+	details = frappe.db.get_value(
+		"Inpatient Occupancy",
+		occupancy_name,
+		["parent", "service_unit", "left"],
+		as_dict=True,
+	)
+	if not details or details.left:
+		return False
+
+	ip = frappe.get_doc("Inpatient Record", details.parent)
+	if ip.status in ("Discharged", "Cancelled"):
+		return False
+
+	check_out = billing_cutoff_from_invoice_item(invoice_item)
+	final_billing = ip.status == "Discharge Scheduled"
+
+	closed = False
+	for occ in ip.inpatient_occupancies:
+		if occ.name != occupancy_name:
+			continue
+		occ.invoiced = 1
+		if final_billing:
+			# Physical checkout and Vacant status stay with discharge_patient().
+			pass
+		else:
+			occ.left = 1
+			occ.check_out = check_out
+			ip.append(
+				"inpatient_occupancies",
+				{
+					"service_unit": occ.service_unit,
+					"check_in": check_out,
+					"left": 0,
+					"transferred_for_procedure": occ.transferred_for_procedure,
+				},
+			)
+		closed = True
+		break
+
+	if not closed:
+		return False
+
+	ip.save(ignore_permissions=True)
+	return True
