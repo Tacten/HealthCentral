@@ -696,9 +696,6 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 		(inpat_occup.service_unit == service_unit and inpat_occup.left == 0)
 		for inpat_occup in inpatient_record.inpatient_occupancies
 	):
-		from healthcare.healthcare.bed_management.bed_reservation import complete_reservations_for_admission
-
-		complete_reservations_for_admission(inpatient_record.patient, service_unit)
 		return
 
 	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
