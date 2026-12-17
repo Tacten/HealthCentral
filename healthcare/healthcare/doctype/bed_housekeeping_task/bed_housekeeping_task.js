@@ -24,7 +24,51 @@ function call_lifecycle(method, frm, extra = {}) {
 
 frappe.ui.form.on("Bed Housekeeping Task", {
 	refresh(frm) {
-		if (frm.is_new() || !ACTIVE.includes(frm.doc.status)) {
+		if (frm.is_new()) {
+			return;
+		}
+
+		if (frm.doc.status === "Cancelled" && user_may_assign_housekeeping_staff()) {
+			frm.add_custom_button(
+				__("Amend"),
+				() => {
+					frappe.prompt(
+						[
+							{
+								fieldname: "reason",
+								label: __("Amend Reason"),
+								fieldtype: "Small Text",
+								reqd: 1,
+							},
+						],
+						values =>
+							frappe.call({
+								method:
+									"healthcare.healthcare.bed_management.housekeeping_task.amend_cancelled_housekeeping_task",
+								args: {
+									name: frm.doc.name,
+									reason: values.reason,
+								},
+								freeze: true,
+								callback(r) {
+									if (!r.exc && r.message) {
+										frappe.set_route(
+											"Form",
+											"Bed Housekeeping Task",
+											r.message,
+										);
+									}
+								},
+							}),
+						__("Amend Cancelled Task"),
+					);
+				},
+				__("Actions"),
+			);
+			return;
+		}
+
+		if (!ACTIVE.includes(frm.doc.status)) {
 			return;
 		}
 

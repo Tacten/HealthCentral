@@ -5,6 +5,7 @@ from frappe.utils import add_to_date, now_datetime
 
 from healthcare.healthcare.bed_management.housekeeping_task import (
 	HOUSEKEEPING_ROLE,
+	amend_cancelled_housekeeping_task,
 	assign_housekeeping_task,
 	cancel_housekeeping_task,
 	complete_housekeeping_cleaning,
@@ -253,6 +254,47 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		self.assertEqual(
 			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
+
+	def test_amend_cancelled_task_creates_replacement_and_verifies_to_ready(self):
+		bed = create_beds("_Test HK Amend")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		cancel_housekeeping_task(task_name, reason="Cancelled by mistake.")
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+
+		replacement = amend_cancelled_housekeeping_task(task_name, "Re-open cleaning workflow.")
+		replacement_doc = frappe.get_doc("Bed Housekeeping Task", replacement)
+		self.assertEqual("Open", replacement_doc.status)
+		self.assertEqual(task_name, replacement_doc.amended_from)
+		self.assertEqual(bed.name, replacement_doc.service_unit)
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
+		frappe.set_user(HOUSEKEEPER)
+		assign_housekeeping_task(replacement)
+		start_housekeeping_cleaning(replacement)
+		complete_housekeeping_cleaning(replacement)
+		frappe.set_user("Administrator")
+		verify_housekeeping_task(replacement)
+		self.assertEqual(
+			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+
+	def test_amend_rejected_when_active_task_exists(self):
+		bed = create_beds("_Test HK Amend Active")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		first = self._discharge_to_cleaning(bed.name)
+		cancel_housekeeping_task(first, reason="Wrong cancel.")
+		second = amend_cancelled_housekeeping_task(first, "First replacement.")
+		with self.assertRaises(frappe.ValidationError):
+			amend_cancelled_housekeeping_task(first, "Duplicate amend.")
 
 	def test_cancel_last_task_leaves_bed_in_cleaning(self):
 		bed = create_beds("_Test HK Cancel")[0]

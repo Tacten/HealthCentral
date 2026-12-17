@@ -14,6 +14,7 @@
   "is_overdue",
   "due_by",
   "inpatient_record",
+  "amended_from",
   "requested_on",
   "timestamps_section",
   "cleaning_started_on",
@@ -92,6 +93,13 @@
    "label": "Inpatient Record",
    "options": "Inpatient Record",
    "permlevel": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "options": "Bed Housekeeping Task",
+   "read_only": 1
   },
   {
    "fieldname": "requested_on",
