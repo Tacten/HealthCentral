@@ -1,0 +1,162 @@
+# Copyright (c) 2025, Tacten and contributors
+
+from __future__ import annotations
+
+import frappe
+from frappe import _
+
+from healthcare.healthcare.bed_management.operational_readiness import (
+	BLOCKED,
+	MAINTENANCE,
+	OPERATIONAL_READINESS_ADMIN_ROLES,
+	VACANT,
+	VACANT_READY,
+	transition_operational_readiness,
+	validate_operational_readiness_update,
+)
+
+BED_BLOCK_CLINICAL_ROLES = frozenset({"Nursing User"})
+
+
+def user_may_block_or_unblock_bed(service_unit: str) -> bool:
+	if set(frappe.get_roles()).intersection(OPERATIONAL_READINESS_ADMIN_ROLES):
+		return True
+	if not set(frappe.get_roles()).intersection(BED_BLOCK_CLINICAL_ROLES):
+		return False
+
+	from healthcare.healthcare.api.nursing_common import WardScope
+
+	scope = WardScope()
+	return scope.restricted() and service_unit in scope.units()
+
+
+def assert_user_may_block_or_unblock_bed(service_unit: str) -> None:
+	if user_may_block_or_unblock_bed(service_unit):
+		return
+	frappe.throw(_("You do not have permission to block or unblock this bed."), frappe.PermissionError)
+
+
+def user_may_view_block_reason(service_unit: str) -> bool:
+	return user_may_block_or_unblock_bed(service_unit)
+
+
+def latest_block_reason(service_unit: str) -> str | None:
+	state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness")
+	if state != BLOCKED:
+		return None
+	return frappe.db.get_value(
+		"Bed Operational Status History",
+		{"service_unit": service_unit, "to_state": BLOCKED},
+		"reason",
+		order_by="changed_on desc",
+	)
+
+
+def bed_not_available_user_message(service_unit: str, operational_state: str) -> str:
+	if operational_state == BLOCKED:
+		if user_may_view_block_reason(service_unit):
+			reason = latest_block_reason(service_unit)
+			if reason:
+				return _("Service Unit {0} is blocked: {1}").format(
+					frappe.bold(service_unit), frappe.utils.escape_html(reason)
+				)
+		return _("Service Unit {0} is blocked and cannot be allocated.").format(frappe.bold(service_unit))
+
+	if operational_state == MAINTENANCE:
+		return _("Service Unit {0} is under maintenance and cannot be allocated.").format(
+			frappe.bold(service_unit)
+		)
+
+	return _("Service Unit {0} is not available for allocation (operational readiness: {1}).").format(
+		frappe.bold(service_unit), frappe.bold(operational_state)
+	)
+
+
+def assert_bed_available_for_reservation(service_unit: str) -> None:
+	"""Reservation workflow calls this before holding a bed (BM-E03 / #330)."""
+	from healthcare.healthcare.bed_management.bed_unit_policy import bed_is_deactivated
+
+	if bed_is_deactivated(service_unit):
+		frappe.throw(
+			_("Service Unit {0} is deactivated and cannot be reserved.").format(frappe.bold(service_unit)),
+			title=_("Bed Not Available"),
+		)
+	state = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	if state in (BLOCKED, MAINTENANCE):
+		frappe.throw(bed_not_available_user_message(service_unit, state), title=_("Bed Not Available"))
+
+
+def _apply_operational_transition(
+	service_unit: str, new_state: str, reason: str, *, check_permission: bool = True
+) -> str:
+	if check_permission:
+		assert_user_may_block_or_unblock_bed(service_unit)
+
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
+	if not doc.inpatient_occupancy:
+		frappe.throw(_("Operational readiness applies only to inpatient beds."))
+
+	from_state = doc.operational_readiness or VACANT
+	validate_operational_readiness_update(
+		service_unit,
+		from_state,
+		new_state,
+		reason,
+		check_permission=False,
+	)
+
+	doc.operational_readiness = new_state
+	doc.flags.via_operational_readiness_transition = True
+	doc.flags.transition_reason = reason
+	doc.save(ignore_permissions=True)
+	return doc.operational_readiness
+
+
+@frappe.whitelist()
+def block_bed(service_unit: str, reason: str) -> str:
+	"""Administrative/clinical hold — distinct from maintenance workflow."""
+	assert_user_may_block_or_unblock_bed(service_unit)
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("A reason is required to block a bed."), title=_("Reason Required"))
+
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
+	from_state = doc.operational_readiness or VACANT
+	if from_state not in VACANT_READY:
+		frappe.throw(
+			_("Only beds that are Vacant or Ready for allocation can be blocked administratively."),
+			title=_("Invalid Block"),
+		)
+
+	return _apply_operational_transition(service_unit, BLOCKED, reason, check_permission=False)
+
+
+@frappe.whitelist()
+def unblock_bed(service_unit: str, reason: str, target_state: str = VACANT) -> str:
+	assert_user_may_block_or_unblock_bed(service_unit)
+	reason = (reason or "").strip()
+	if not reason:
+		frappe.throw(_("A reason is required to unblock a bed."), title=_("Reason Required"))
+
+	if target_state not in VACANT_READY:
+		frappe.throw(
+			_(
+				"Unblocked beds must return to Vacant or Ready for allocation, not maintenance or other holds."
+			),
+			title=_("Invalid Unblock"),
+		)
+
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
+	from_state = doc.operational_readiness or VACANT
+	if from_state != BLOCKED:
+		frappe.throw(_("Only blocked beds can be unblocked through this action."), title=_("Not Blocked"))
+
+	return _apply_operational_transition(service_unit, target_state, reason, check_permission=False)
+
+
+@frappe.whitelist()
+def start_maintenance_hold(service_unit: str, reason: str, expected_end_on: str | None = None) -> str:
+	"""Explicit maintenance entry — never uses Blocked as a substitute."""
+	from healthcare.healthcare.bed_management.bed_maintenance import start_bed_maintenance
+
+	return start_bed_maintenance(service_unit, reason, expected_end_on=expected_end_on)

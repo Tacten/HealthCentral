@@ -33,6 +33,8 @@ data = {
 		"LabTest Approver",
 		"Laboratory User",
 		"Nursing User",
+		"Housekeeping User",
+		"Maintenance User",
 		"Physician",
 		"Patient",
 	],
@@ -100,11 +102,18 @@ data = {
 				"insert_after": "reference_dt",
 			},
 			{
+				"fieldname": "inpatient_billing_cutoff",
+				"label": "Inpatient Billing Cutoff",
+				"fieldtype": "Datetime",
+				"insert_after": "reference_dn",
+				"read_only": True,
+			},
+			{
 				"fieldname": "practitioner",
 				"label": "Practitioner",
 				"fieldtype": "Link",
 				"options": "Healthcare Practitioner",
-				"insert_after": "reference_dn",
+				"insert_after": "inpatient_billing_cutoff",
 				"read_only": True,
 			},
 			{

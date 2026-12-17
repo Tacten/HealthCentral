@@ -16,9 +16,16 @@
   "overlap_appointments",
   "service_unit_capacity",
   "inpatient_occupancy",
+  "bed_operational_metadata_section",
+  "bed_unit_deactivated",
+  "bed_category",
+  "isolation_level",
+  "gender_suitability",
   "occupancy_status",
   "operational_readiness",
   "operational_readiness_change_reason",
+  "bed_reserved_until",
+  "bed_reserved_for_patient",
   "column_break_9",
   "company",
   "warehouse",
@@ -118,6 +125,49 @@
    "search_index": 1
   },
   {
+   "collapsible": 1,
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "fieldname": "bed_operational_metadata_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Operational Metadata"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "description": "Deactivated beds are excluded from allocation and capacity counts.",
+   "fieldname": "bed_unit_deactivated",
+   "fieldtype": "Check",
+   "label": "Deactivated",
+   "permlevel": 1
+  },
+  {
+   "default": "General",
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "fieldname": "bed_category",
+   "fieldtype": "Select",
+   "label": "Bed Category",
+   "options": "General\nICU\nIsolation\nStep-down",
+   "permlevel": 1
+  },
+  {
+   "default": "None",
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "fieldname": "isolation_level",
+   "fieldtype": "Select",
+   "label": "Isolation Level",
+   "options": "None\nContact\nDroplet\nAirborne",
+   "permlevel": 1
+  },
+  {
+   "default": "Any",
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "fieldname": "gender_suitability",
+   "fieldtype": "Select",
+   "label": "Gender Suitability",
+   "options": "Any\nMale\nFemale",
+   "permlevel": 1
+  },
+  {
    "depends_on": "eval:doc.inpatient_occupancy == 1",
    "fieldname": "occupancy_status",
    "fieldtype": "Select",
@@ -144,6 +194,22 @@
    "fieldname": "operational_readiness_change_reason",
    "fieldtype": "Small Text",
    "label": "Operational Readiness Reason",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "eval:doc.operational_readiness == 'Reserved'",
+   "fieldname": "bed_reserved_until",
+   "fieldtype": "Datetime",
+   "label": "Reserved Until",
+   "permlevel": 1
+  },
+  {
+   "depends_on": "eval:doc.operational_readiness == 'Reserved'",
+   "description": "Optional; included in notifications only when the recipient may read the patient chart.",
+   "fieldname": "bed_reserved_for_patient",
+   "fieldtype": "Link",
+   "label": "Reserved For Patient",
+   "options": "Patient",
    "permlevel": 1
   },
   {
@@ -293,6 +359,10 @@
    "report": 1,
    "role": "Nursing User",
    "share": 1
+  },
+  {
+   "read": 1,
+   "role": "Housekeeping User"
   },
   {
    "create": 1,
