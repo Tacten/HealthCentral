@@ -18,7 +18,6 @@ BED_METADATA_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manage
 BED_ATTRIBUTE_FIELDS = ("bed_category", "isolation_level", "gender_suitability")
 
 RESERVATION_ACTIVE = "Active"
-HOUSEKEEPING_OPEN = "Open"
 
 
 def user_may_manage_bed_unit_metadata() -> bool:
@@ -58,10 +57,12 @@ def bed_has_live_reservation(service_unit: str) -> bool:
 def bed_has_open_housekeeping_task(service_unit: str) -> bool:
 	if not frappe.db.table_exists("tabBed Housekeeping Task"):
 		return False
+	from healthcare.healthcare.bed_management.housekeeping_task import HOUSEKEEPING_ACTIVE_STATUSES
+
 	return bool(
 		frappe.db.exists(
 			"Bed Housekeeping Task",
-			{"service_unit": service_unit, "status": HOUSEKEEPING_OPEN},
+			{"service_unit": service_unit, "status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)]},
 		)
 	)
 
@@ -75,7 +76,11 @@ def bed_has_blocking_cleaning_or_maintenance(
 		)
 	if operational_readiness in (CLEANING, MAINTENANCE):
 		return True
-	return bed_has_open_housekeeping_task(service_unit)
+	if bed_has_open_housekeeping_task(service_unit):
+		return True
+	from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+	return bed_has_active_maintenance_task(service_unit)
 
 
 def deactivation_blockers(service_unit: str, *, operational_readiness: str | None = None) -> list[str]:

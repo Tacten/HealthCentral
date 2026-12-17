@@ -3,6 +3,10 @@ on:
   pull_request:
     types: [ opened, synchronize, reopened, edited ]
 
+permissions:
+  contents: read
+  pull-requests: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,6 +24,9 @@ jobs:
       - name: Validate Docs
         env:
           PR_NUMBER: ${{ github.event.number }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Comma-separated hosts that count as a documentation link
+          DOCS_DOMAINS: 'github.com'
         run: |
           pip install requests --quiet
           python $GITHUB_WORKSPACE/.github/helper/documentation.py $PR_NUMBER

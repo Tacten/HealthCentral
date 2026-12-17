@@ -39,42 +39,24 @@ frappe.ui.form.on('Healthcare Service Unit', {
 			};
 		});
 
-		if (frm.doc.inpatient_occupancy && !frm.doc.is_group) {
-			const readiness = frm.doc.operational_readiness;
-			const vacantReady = ['Vacant', 'Ready for allocation'];
-			if (vacantReady.includes(readiness)) {
-				frm.add_custom_button(__('Block Bed'), function () {
-					frappe.prompt(
-						{ fieldname: 'reason', fieldtype: 'Small Text', label: __('Reason'), reqd: 1 },
-						(values) => {
-							frappe.call({
-								method: 'healthcare.healthcare.bed_management.bed_block.block_bed',
-								args: { service_unit: frm.doc.name, reason: values.reason },
-								callback: () => frm.reload_doc(),
-							});
-						},
-						__('Block Bed'),
-						__('Block'),
-					);
-				});
-			}
-			if (readiness === 'Blocked') {
-				frm.add_custom_button(__('Unblock Bed'), function () {
-					frappe.prompt(
-						{ fieldname: 'reason', fieldtype: 'Small Text', label: __('Reason'), reqd: 1 },
-						(values) => {
-							frappe.call({
-								method: 'healthcare.healthcare.bed_management.bed_block.unblock_bed',
-								args: { service_unit: frm.doc.name, reason: values.reason },
-								callback: () => frm.reload_doc(),
-							});
-						},
-						__('Unblock Bed'),
-						__('Unblock'),
-					);
-				});
-			}
+		frm.trigger('update_bed_operational_readiness_help');
+	},
+	update_bed_operational_readiness_help(frm) {
+		if (!frm.doc.inpatient_occupancy || frm.doc.is_group) {
+			return;
 		}
+		const physically_occupied = frm.doc.occupancy_status === 'Occupied';
+		const empty_help = __(
+			'Whether the bed may be offered for allocation (separate from physical occupancy on the stay).',
+		);
+		const occupied_help = __(
+			'Occupancy Status shows who is in the bed. Operational readiness is not updated on admit; it still controls reservations, cleaning, maintenance, and blocking when the bed is empty. While Occupancy Status is Occupied, the bed is not offered for new admissions even if this field says Vacant.',
+		);
+		frm.set_df_property(
+			'operational_readiness',
+			'description',
+			physically_occupied ? occupied_help : empty_help,
+		);
 	},
 	set_root_readonly: function(frm) {
 		// read-only for root healthcare service unit
