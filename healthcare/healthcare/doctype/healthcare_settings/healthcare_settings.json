@@ -43,6 +43,7 @@
   "bed_restrict_allocatable_to_vacant",
   "bed_reservation_enabled",
   "bed_reservation_grace_hours",
+  "bed_post_discharge_cleaning_required",
   "column_break_bed_mgmt",
   "orders_tab",
   "default_intent",
@@ -384,6 +385,13 @@
    "fieldname": "bed_reservation_grace_hours",
    "fieldtype": "Float",
    "label": "Reservation Grace Period (Hours)"
+  },
+  {
+   "default": "1",
+   "description": "When enabled, beds enter Cleaning with a housekeeping task after completed discharge. When disabled, beds move to Ready or Vacant per allocatable settings.",
+   "fieldname": "bed_post_discharge_cleaning_required",
+   "fieldtype": "Check",
+   "label": "Require Post-Discharge Cleaning"
   },
   {
    "fieldname": "column_break_bed_mgmt",

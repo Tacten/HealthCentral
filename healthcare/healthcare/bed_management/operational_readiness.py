@@ -49,6 +49,8 @@ def _build_allowed_transitions() -> set[tuple[str, str]]:
 		allowed.add((BLOCKED, target))
 		allowed.add((HELD_FOR_RETURN, target))
 
+	allowed.add((HELD_FOR_RETURN, CLEANING))
+
 	return allowed
 
 
@@ -249,6 +251,14 @@ def is_bed_in_open_allocatable_pool(
 			if patient_has_active_reservation_for_bed(patient, service_unit):
 				if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
 					return False
+				return True
+			return False
+		if operational_state == HELD_FOR_RETURN and patient:
+			from healthcare.healthcare.bed_management.procedure_hold import (
+				patient_may_return_to_held_bed,
+			)
+
+			if patient_may_return_to_held_bed(patient, service_unit):
 				return True
 			return False
 		return False
