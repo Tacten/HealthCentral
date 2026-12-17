@@ -106,7 +106,9 @@ class InpatientBedBoard {
 	render_legend() {
 		const container = this.main_section.find('[data-field="legend"]');
 		const items = LEGEND_ITEMS.map(
-			item => `<span class="indicator-pill ${item.color} filterable no-indicator-dot bed-board-legend__item">
+			item => `<span class="indicator-pill ${
+				item.color
+			} filterable no-indicator-dot bed-board-legend__item">
 				${frappe.utils.escape_html(item.label)}
 			</span>`,
 		).join("");
@@ -315,12 +317,12 @@ class InpatientBedBoard {
 				? `<span class="bed-board-card__elapsed text-muted small">${__(
 						"In bed {0}",
 						[elapsed],
-					)}</span>`
+				  )}</span>`
 				: "";
 			const scheduled = occ.discharge_scheduled
 				? `<span class="indicator-pill orange filterable no-indicator-dot bed-board-card__tag">${__(
 						"Discharge scheduled",
-					)}</span>`
+				  )}</span>`
 				: "";
 			patient_html = `
 					<div class="bed-board-card__patient">
@@ -342,13 +344,13 @@ class InpatientBedBoard {
 			bed.occupancy_status === "Occupied"
 				? `<span class="indicator-pill ${PHYSICAL_OCCUPIED_INDICATOR} filterable no-indicator-dot bed-board-card__tag">${__(
 						"Physical: Occupied",
-					)}</span>`
+				  )}</span>`
 				: "";
 
 		const block_html = bed.block_reason
 			? `<div class="bed-board-card__note text-muted small">${frappe.utils.escape_html(
 					bed.block_reason,
-				)}</div>`
+			  )}</div>`
 			: "";
 
 		return `
