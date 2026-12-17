@@ -2,7 +2,11 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--padding-md);
-	padding-bottom: var(--padding-lg);
+	padding: var(--padding-md) var(--padding-xl);
+	padding-bottom: var(--padding-2xl);
+	max-width: 1600px;
+	margin: 0 auto;
+	box-sizing: border-box;
 }
 
 .bed-board-filters {
@@ -11,15 +15,15 @@
 	align-items: flex-end;
 	justify-content: space-between;
 	gap: var(--padding-md);
-	padding: var(--padding-md);
+	padding: var(--padding-md) var(--padding-lg);
 	background: var(--card-bg);
 	border: 1px solid var(--border-color);
 	border-radius: var(--border-radius-md);
 }
 
 .bed-board-filter-field {
-	flex: 0 1 280px;
-	min-width: 200px;
+	flex: 0 1 320px;
+	min-width: 220px;
 	margin: 0;
 }
 
@@ -31,6 +35,30 @@
 	flex: 1 1 200px;
 	text-align: right;
 	align-self: center;
+}
+
+.bed-board-legend {
+	display: flex;
+	flex-direction: column;
+	gap: var(--padding-xs);
+	padding: var(--padding-sm) var(--padding-lg);
+	background: var(--control-bg);
+	border-radius: var(--border-radius-md);
+}
+
+.bed-board-legend__title {
+	line-height: 1.4;
+}
+
+.bed-board-legend__items {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--padding-xs);
+	align-items: center;
+}
+
+.bed-board-legend__item {
+	font-size: var(--text-xs);
 }
 
 .bed-board-summary {
@@ -91,6 +119,21 @@
 	pointer-events: none;
 }
 
+.bed-board-ward-heading {
+	grid-column: 1 / -1;
+	margin: var(--padding-sm) 0 0;
+	padding: var(--padding-sm) 0 var(--padding-xs);
+	font-size: var(--text-md);
+	font-weight: var(--weight-semibold);
+	line-height: 1.35;
+	color: var(--text-color);
+	border-bottom: 1px solid var(--border-color);
+}
+
+.bed-board-ward-heading:first-child {
+	margin-top: 0;
+}
+
 .bed-board-card {
 	display: flex;
 	flex-direction: column;
@@ -125,6 +168,10 @@
 
 .bed-board-card--purple {
 	border-left-color: var(--purple-500);
+}
+
+.bed-board-card--cyan {
+	border-left-color: var(--cyan-500);
 }
 
 .bed-board-card--gray {
@@ -175,7 +222,6 @@
 }
 
 .bed-board-card__elapsed,
-.bed-board-card__physical,
 .bed-board-card__note {
 	display: block;
 }
@@ -188,4 +234,16 @@
 	background: var(--card-bg);
 	border: 1px dashed var(--border-color);
 	border-radius: var(--border-radius-md);
+}
+
+@media (max-width: 768px) {
+	.bed-board-page {
+		padding-left: var(--padding-md);
+		padding-right: var(--padding-md);
+	}
+
+	.bed-board-meta {
+		flex-basis: 100%;
+		text-align: left;
+	}
 }

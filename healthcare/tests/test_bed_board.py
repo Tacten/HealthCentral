@@ -3,7 +3,11 @@
 import frappe
 from frappe.permissions import add_user_permission
 
-from healthcare.healthcare.api.bed_board import get_bed_board, get_bed_board_context
+from healthcare.healthcare.api.bed_board import (
+	ALL_WARDS_KEY,
+	get_bed_board,
+	get_bed_board_context,
+)
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import (
 	create_beds,
 )
@@ -78,3 +82,30 @@ class TestBedBoard(HealthcareTestSuite):
 		if not other_wards:
 			self.skipTest("No second ward with beds on this site.")
 		get_bed_board(other_wards[0])
+
+	def test_context_defaults_to_all_wards_for_admin(self):
+		frappe.set_user("Administrator")
+		context = get_bed_board_context()
+		self.assertEqual(context["default_ward"], ALL_WARDS_KEY)
+		self.assertEqual(context["all_wards_key"], ALL_WARDS_KEY)
+
+	def test_all_wards_returns_beds_with_ward_labels(self):
+		frappe.set_user("Administrator")
+		data = get_bed_board(ALL_WARDS_KEY)
+		self.assertEqual(data["summary"]["total"], len(data["beds"]))
+		self.assertGreater(data["summary"]["total"], 0)
+		for row in data["beds"]:
+			self.assertTrue(row.get("ward"))
+			self.assertTrue(row.get("ward_label"))
+
+	def test_single_ward_nurse_defaults_to_assigned_ward(self):
+		self.assign_nurse_to(self.ward)
+		context = get_bed_board_context()
+		self.assertEqual(context["default_ward"], self.ward)
+
+	def test_all_wards_respects_ward_scope_for_nurse(self):
+		self.assign_nurse_to(self.ward)
+		data = get_bed_board(ALL_WARDS_KEY)
+		ward_names = {row["ward"] for row in data["beds"]}
+		self.assertIn(self.ward, ward_names)
+		self.assertNotIn(OTHER_WARD, ward_names)

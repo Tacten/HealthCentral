@@ -13,6 +13,7 @@ from healthcare.healthcare.bed_management.operational_readiness import VACANT
 
 BED_BOARD_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
 BOARD_ROLES = BED_BOARD_ADMIN_ROLES | {"Nursing User", "Physician"}
+ALL_WARDS_KEY = "__ALL__"
 
 
 def user_may_pick_any_ward() -> bool:
@@ -90,16 +91,9 @@ def default_ward_name() -> str | None:
 	options = selectable_wards()
 	if not options:
 		return None
-	if scope.restricted() and not user_may_pick_any_ward():
-		seen: list[str] = []
-		for unit in scope.assigned_units():
-			ward = resolve_board_ward(unit)
-			if ward and ward not in seen:
-				seen.append(ward)
-		for ward_name in seen:
-			if any(option["name"] == ward_name for option in options):
-				return ward_name
-	return options[0]["name"]
+	if len(options) == 1 and scope.restricted() and not user_may_pick_any_ward():
+		return options[0]["name"]
+	return ALL_WARDS_KEY
 
 
 def _beds_in_ward(ward: str) -> list[dict]:
@@ -129,7 +123,8 @@ def _occupancy_by_bed(bed_names: list[str]) -> dict[str, dict]:
 		return {}
 	rows = frappe.db.sql(
 		"""
-		select io.service_unit, ir.patient, ir.name as inpatient_record, io.check_in
+		select io.service_unit, ir.patient, ir.name as inpatient_record, ir.status as inpatient_status,
+			io.check_in
 		from `tabInpatient Occupancy` io
 		inner join `tabInpatient Record` ir on ir.name = io.parent
 		where io.left = 0 and io.service_unit in %(beds)s
@@ -153,7 +148,7 @@ def _patient_display(occupancy: dict) -> dict:
 	if occupancy.get("check_in"):
 		elapsed_seconds = time_diff_in_seconds(now_datetime(), occupancy["check_in"])
 
-	return {
+	payload = {
 		"occupied": True,
 		"phi_visible": True,
 		"patient": patient,
@@ -162,6 +157,9 @@ def _patient_display(occupancy: dict) -> dict:
 		"check_in": occupancy.get("check_in"),
 		"elapsed_seconds": elapsed_seconds,
 	}
+	if occupancy.get("inpatient_status") == "Discharge Scheduled":
+		payload["discharge_scheduled"] = True
+	return payload
 
 
 def build_summary(beds: list[dict]) -> dict:
@@ -185,22 +183,49 @@ def get_bed_board_context() -> dict:
 	return {
 		"wards": wards,
 		"default_ward": default_ward,
+		"all_wards_key": ALL_WARDS_KEY,
 		"ward_restricted": scope.restricted() and not user_may_pick_any_ward(),
 		"may_pick_ward": user_may_pick_any_ward() or not scope.restricted() or len(wards) > 1,
 		"refresh_interval_seconds": 60,
 	}
 
 
-@frappe.whitelist()
-def get_bed_board(ward: str) -> dict:
-	_assert_board_access()
-	if not ward:
-		frappe.throw(_("Choose a ward."))
+def _ward_labels() -> dict[str, str]:
+	return {
+		ward["name"]: ward.get("label") or ward["name"] for ward in selectable_wards()
+	}
+
+
+def _beds_for_board(ward: str) -> list[dict]:
+	if ward == ALL_WARDS_KEY:
+		beds: list[dict] = []
+		labels = _ward_labels()
+		for ward_row in selectable_wards():
+			ward_name = ward_row["name"]
+			for bed in _beds_in_ward(ward_name):
+				bed["board_ward"] = ward_name
+				bed["board_ward_label"] = labels.get(ward_name) or ward_name
+				beds.append(bed)
+		return beds
 
 	if not user_may_pick_any_ward():
 		WardScope().assert_may_view_ward(ward)
 
+	labels = _ward_labels()
 	beds = _beds_in_ward(ward)
+	for bed in beds:
+		bed["board_ward"] = ward
+		bed["board_ward_label"] = labels.get(ward) or ward
+	return beds
+
+
+@frappe.whitelist()
+def get_bed_board(ward: str) -> dict:
+	_assert_board_access()
+	if not ward:
+		frappe.throw(_("Choose a ward or view all inpatient beds."))
+
+	beds = _beds_for_board(ward)
 	bed_names = [bed.name for bed in beds]
 	occupancy_map = _occupancy_by_bed(bed_names)
 	board_rows: list[dict] = []
@@ -211,6 +236,8 @@ def get_bed_board(ward: str) -> dict:
 			"label": bed.healthcare_service_unit_name or bed.name,
 			"operational_readiness": bed.operational_readiness or VACANT,
 			"occupancy_status": bed.occupancy_status,
+			"ward": bed.get("board_ward"),
+			"ward_label": bed.get("board_ward_label"),
 			"occupancy": None,
 		}
 		occ = occupancy_map.get(bed.name)
