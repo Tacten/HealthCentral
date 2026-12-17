@@ -9,7 +9,7 @@ from frappe import _
 from frappe.utils import now_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.api.nursing_common import WardScope
-from healthcare.healthcare.bed_management.operational_readiness import READY, VACANT
+from healthcare.healthcare.bed_management.operational_readiness import READY, RESERVED, VACANT
 
 # Board pill label when a patient is in the bed but operational readiness was not updated.
 BOARD_OCCUPIED = "Occupied"
@@ -121,6 +121,46 @@ def _beds_in_ward(ward: str) -> list[dict]:
 	)
 
 
+def _active_reservations_by_bed(bed_names: list[str]) -> dict[str, dict]:
+	if not bed_names:
+		return {}
+	if not frappe.db.get_single_value("Healthcare Settings", "bed_reservation_enabled"):
+		return {}
+
+	from healthcare.healthcare.bed_management.bed_reservation import RESERVATION_ACTIVE
+
+	rows = frappe.get_all(
+		"Bed Reservation",
+		filters={
+			"service_unit": ["in", bed_names],
+			"status": RESERVATION_ACTIVE,
+			"docstatus": 1,
+		},
+		fields=["name", "service_unit", "patient", "expected_admission", "expires_on"],
+	)
+	by_bed: dict[str, dict] = {}
+	for row in rows:
+		by_bed[row.service_unit] = _reservation_display(row)
+	return by_bed
+
+
+def _reservation_display(row: dict) -> dict:
+	scope = WardScope()
+	patient = row["patient"]
+	payload = {
+		"bed_reservation": row["name"],
+		"expected_admission": row.get("expected_admission"),
+		"expires_on": row.get("expires_on"),
+	}
+	if scope.allows(patient) and frappe.has_permission("Patient", "read", patient, throw=False):
+		payload["phi_visible"] = True
+		payload["patient"] = patient
+		payload["patient_name"] = frappe.db.get_value("Patient", patient, "patient_name")
+	else:
+		payload["phi_visible"] = False
+	return payload
+
+
 def _occupancy_by_bed(bed_names: list[str]) -> dict[str, dict]:
 	if not bed_names:
 		return {}
@@ -177,6 +217,8 @@ def display_readiness_for_board(row: dict) -> str:
 	operational = row.get("operational_readiness") or VACANT
 	if _row_is_physically_occupied(row) and operational in (VACANT, READY):
 		return BOARD_OCCUPIED
+	if row.get("reservation") and not _row_is_physically_occupied(row):
+		return RESERVED
 	return operational
 
 
@@ -243,6 +285,7 @@ def get_bed_board(ward: str) -> dict:
 	beds = _beds_for_board(ward)
 	bed_names = [bed.name for bed in beds]
 	occupancy_map = _occupancy_by_bed(bed_names)
+	reservation_map = _active_reservations_by_bed(bed_names)
 	board_rows: list[dict] = []
 
 	for bed in beds:
@@ -254,6 +297,7 @@ def get_bed_board(ward: str) -> dict:
 			"ward": bed.get("board_ward"),
 			"ward_label": bed.get("board_ward_label"),
 			"occupancy": None,
+			"reservation": reservation_map.get(bed.name),
 		}
 		occ = occupancy_map.get(bed.name)
 		if occ:

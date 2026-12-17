@@ -341,6 +341,38 @@ class InpatientBedBoard {
 			patient_html = `<div class="bed-board-card__patient text-muted">${__(
 				"Occupied",
 			)}</div>`;
+		} else if (
+			bed.reservation &&
+			bed.reservation.phi_visible &&
+			bed.reservation.patient
+		) {
+			const expected = bed.reservation.expected_admission
+				? frappe.datetime.str_to_user(bed.reservation.expected_admission)
+				: "";
+			const expected_html = expected
+				? `<span class="bed-board-card__elapsed text-muted small">${__(
+						"Expected admission {0}",
+						[expected],
+				  )}</span>`
+				: "";
+			const reservation_link = bed.reservation.bed_reservation
+				? `<a class="text-muted small" href="/app/bed-reservation/${encodeURIComponent(
+						bed.reservation.bed_reservation,
+				  )}">${__("Reservation")}</a>`
+				: "";
+			patient_html = `
+					<div class="bed-board-card__patient">
+						<span class="text-muted small">${__("Reserved for")}</span>
+						<span class="bold">${frappe.utils.escape_html(
+							bed.reservation.patient_name || bed.reservation.patient,
+						)}</span>
+						${expected_html}
+						${reservation_link}
+					</div>`;
+		} else if (bed.reservation) {
+			patient_html = `<div class="bed-board-card__patient text-muted">${__(
+				"Reserved",
+			)}</div>`;
 		}
 
 		const show_physical_note =
