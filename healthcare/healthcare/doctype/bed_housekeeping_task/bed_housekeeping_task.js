@@ -43,8 +43,7 @@ frappe.ui.form.on("Bed Housekeeping Task", {
 						],
 						values =>
 							frappe.call({
-								method:
-									"healthcare.healthcare.bed_management.housekeeping_task.amend_cancelled_housekeeping_task",
+								method: "healthcare.healthcare.bed_management.housekeeping_task.amend_cancelled_housekeeping_task",
 								args: {
 									name: frm.doc.name,
 									reason: values.reason,
