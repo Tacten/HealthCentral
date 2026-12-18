@@ -1,8 +1,16 @@
 import frappe
-from frappe.utils import flt
+from frappe import _
+from frappe.utils import flt, get_datetime
 
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
 from erpnext.stock.get_item_details import ItemDetailsCtx, get_item_details
+
+
+def occupancy_belongs_to_patient(occupancy_name: str, patient: str) -> bool:
+	inpatient_record = frappe.db.get_value("Inpatient Occupancy", occupancy_name, "parent")
+	if not inpatient_record:
+		return False
+	return frappe.db.get_value("Inpatient Record", inpatient_record, "patient") == patient
 
 
 class HealthcareSalesInvoice(SalesInvoice):
@@ -54,6 +62,24 @@ class HealthcareSalesInvoice(SalesInvoice):
 
 			if checked_item.get("dn"):
 				item_line.reference_dn = checked_item.get("dn")
+
+			if checked_item.get("dt") == "Inpatient Occupancy" and checked_item.get("dn"):
+				if not self.patient or not occupancy_belongs_to_patient(
+					checked_item.get("dn"), self.patient
+				):
+					frappe.throw(
+						_("Inpatient Occupancy {0} does not belong to patient {1}.").format(
+							checked_item.get("dn"), self.patient
+						)
+					)
+				cutoff = checked_item.get("billing_cutoff") or frappe.utils.now_datetime()
+				frappe.db.set_value(
+					"Inpatient Occupancy",
+					checked_item.get("dn"),
+					"scheduled_billing_time",
+					get_datetime(cutoff),
+					update_modified=False,
+				)
 
 			if checked_item.get("description"):
 				item_line.description = checked_item.get("description")
