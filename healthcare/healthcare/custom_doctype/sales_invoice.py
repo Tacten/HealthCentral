@@ -73,13 +73,7 @@ class HealthcareSalesInvoice(SalesInvoice):
 						)
 					)
 				cutoff = checked_item.get("billing_cutoff") or frappe.utils.now_datetime()
-				frappe.db.set_value(
-					"Inpatient Occupancy",
-					checked_item.get("dn"),
-					"scheduled_billing_time",
-					get_datetime(cutoff),
-					update_modified=False,
-				)
+				item_line.inpatient_billing_cutoff = get_datetime(cutoff)
 
 			if checked_item.get("description"):
 				item_line.description = checked_item.get("description")

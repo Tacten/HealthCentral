@@ -301,6 +301,17 @@ def expire_due_bed_reservations() -> None:
 		fields=["name"],
 	)
 	for row in due:
+		locked = frappe.db.get_value(
+			"Bed Reservation",
+			row.name,
+			["status", "expires_on"],
+			as_dict=True,
+			for_update=True,
+		)
+		if not locked or locked.status != RESERVATION_ACTIVE:
+			continue
+		if get_datetime(locked.expires_on) > now_datetime():
+			continue
 		reservation = frappe.get_doc("Bed Reservation", row.name)
 		if reservation_has_active_allocation(reservation):
 			continue
