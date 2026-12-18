@@ -333,8 +333,8 @@ let admit_patient_dialog = function (frm) {
 			if (!service_unit && !check_in) {
 				return;
 			}
-			frappe.call({
-				doc: frm.doc,
+			frappe_call_with_suitability_override({
+				frm: frm,
 				method: "admit",
 				args: {
 					service_unit: service_unit,
@@ -343,16 +343,10 @@ let admit_patient_dialog = function (frm) {
 					currency: dialog.get_value("currency"),
 					price_list: dialog.get_value("price_list"),
 				},
-				callback: function (data) {
-					if (!data.exc) {
-						frm.reload_doc();
-					}
-				},
-				freeze: true,
 				freeze_message: __("Processing Patient Admission"),
+				dialog_to_hide: dialog,
 			});
 			frm.refresh_fields();
-			dialog.hide();
 		},
 	});
 
@@ -444,24 +438,18 @@ let transfer_patient_dialog = function (frm) {
 				});
 				return;
 			}
-			frappe.call({
-				doc: frm.doc,
+			frappe_call_with_suitability_override({
+				frm: frm,
 				method: "transfer",
 				args: {
 					service_unit: service_unit,
 					check_in: check_in,
 					leave_from: leave_from,
 				},
-				callback: function (data) {
-					if (!data.exc) {
-						frm.reload_doc();
-					}
-				},
-				freeze: true,
 				freeze_message: __("Process Transfer"),
+				dialog_to_hide: dialog,
 			});
 			frm.refresh_fields();
-			dialog.hide();
 		},
 	});
 
@@ -596,24 +584,18 @@ let transfer_for_procedure_dialog = function (frm) {
 				});
 				return;
 			}
-			frappe.call({
-				doc: frm.doc,
+			frappe_call_with_suitability_override({
+				frm: frm,
 				method: "transfer",
 				args: {
 					service_unit: service_unit,
 					check_in: check_in,
 					txred: 1,
 				},
-				callback: function (data) {
-					if (!data.exc) {
-						frm.reload_doc();
-					}
-				},
-				freeze: true,
 				freeze_message: __("Process Transfer"),
+				dialog_to_hide: dialog,
 			});
 			frm.refresh_fields();
-			dialog.hide();
 		},
 	});
 
@@ -875,3 +857,76 @@ let create_insurance_coverage = function (frm) {
 		freeze_message: __("Creating Insurance Coverage"),
 	});
 };
+
+function frappe_call_with_suitability_override({
+	frm,
+	method,
+	args,
+	freeze_message,
+	dialog_to_hide,
+}) {
+	const attempt = override_reason => {
+		const call_args = { ...args };
+		if (override_reason) {
+			call_args.suitability_override_reason = override_reason;
+		}
+		const prompt_override = server_messages => {
+			frappe.prompt(
+				{
+					fieldname: "reason",
+					fieldtype: "Small Text",
+					label: __("Override Reason"),
+					reqd: 1,
+				},
+				values => attempt(values.reason),
+				__("Suitability Override"),
+				__("Proceed"),
+			);
+		};
+		const finish_success = () => {
+			if (dialog_to_hide) {
+				dialog_to_hide.hide();
+			}
+			frm.reload_doc();
+		};
+		frappe.call({
+			doc: frm.doc,
+			method: method,
+			args: call_args,
+			callback: function (data) {
+				if (
+					data.exc &&
+					bed_suitability_server_messages_include_warning(data._server_messages)
+				) {
+					prompt_override(data._server_messages);
+					return;
+				}
+				if (!data.exc) {
+					finish_success();
+				}
+			},
+			error: function (r) {
+				if (bed_suitability_server_messages_include_warning(r?._server_messages)) {
+					prompt_override(r._server_messages);
+				}
+			},
+			freeze: true,
+			freeze_message: freeze_message,
+		});
+	};
+	attempt(null);
+}
+
+function bed_suitability_server_messages_include_warning(server_messages) {
+	if (!server_messages) {
+		return false;
+	}
+	try {
+		return JSON.parse(server_messages).some(row => {
+			const parsed = JSON.parse(row);
+			return parsed.title === __("Bed Suitability Warning");
+		});
+	} catch (e) {
+		return false;
+	}
+}
