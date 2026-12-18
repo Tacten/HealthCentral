@@ -12,11 +12,14 @@ from healthcare.healthcare.bed_management.transfer_approval import (
 	STATUS_PENDING_ARRIVAL,
 	STATUS_REJECTED,
 	approve_transfer_request,
+	build_pending_transfer_worklist,
 	cancel_transfer_request,
 	confirm_transfer_arrival,
+	get_patient_pending_transfer,
 	record_transfer_history,
 	reject_transfer_request,
 )
+from healthcare.healthcare.api.bed_board import ALL_WARDS_KEY
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
@@ -628,3 +631,34 @@ class TestTransferApproval(HealthcareTestSuite):
 		finally:
 			frappe.set_user("Administrator")
 			frappe.db.delete("User Permission", {"user": nurse})
+
+	def test_pending_transfer_worklist_and_patient_lookup(self):
+		self._enable_all_inter_ward_approval()
+		bed_a = create_beds("_Test Worklist A")[0]
+		bed_b = create_beds("_Test Worklist B")[0]
+		for bed in (bed_a, bed_b):
+			bed.operational_readiness = VACANT
+			bed.save(ignore_permissions=True)
+
+		dest_ward = resolve_board_ward(bed_b.name)
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed_a.name, now_datetime())
+		ip_record.reload()
+
+		result = ip_record.transfer(bed_b.name, now_datetime(), leave_from=bed_a.name)
+		self.assertTrue(result and result.get("transfer_request"))
+		request_name = result["transfer_request"]
+
+		by_ward = build_pending_transfer_worklist(dest_ward)
+		self.assertTrue(any(row["name"] == request_name for row in by_ward))
+
+		all_rows = build_pending_transfer_worklist(ALL_WARDS_KEY)
+		self.assertTrue(any(row["name"] == request_name for row in all_rows))
+
+		pending = get_patient_pending_transfer(ip_record.name)
+		self.assertIsNotNone(pending)
+		self.assertEqual(pending["name"], request_name)
+		self.assertTrue(pending.get("can_approve") or pending.get("can_reject"))

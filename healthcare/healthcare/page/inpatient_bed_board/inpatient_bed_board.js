@@ -83,6 +83,7 @@ class InpatientBedBoard {
 					<div class="bed-board-meta text-muted small" data-field="meta"></div>
 				</div>
 				<div class="bed-board-legend" data-field="legend"></div>
+				<div class="bed-board-pending-transfers" data-field="pending_transfers"></div>
 				<div class="bed-board-summary" data-field="summary"></div>
 				<div class="bed-board-grid" data-field="grid"></div>
 			</div>
@@ -188,6 +189,7 @@ class InpatientBedBoard {
 				}
 				this.set_loading(false);
 				this.set_meta_updated();
+				this.render_pending_transfers(data.pending_transfers || []);
 				this.render_summary(data.summary || {});
 				this.render_grid(data.beds || []);
 			})
@@ -217,6 +219,7 @@ class InpatientBedBoard {
 
 	render_empty_ward() {
 		this.main_section.find('[data-field="summary"]').empty();
+		this.main_section.find('[data-field="pending_transfers"]').empty();
 		const grid = this.main_section.find('[data-field="grid"]');
 		grid.empty()
 			.removeClass("bed-board-grid--loading")
@@ -239,6 +242,118 @@ class InpatientBedBoard {
 
 	is_all_wards_view() {
 		return this.ward === this.allWardsKey;
+	}
+
+	render_pending_transfers(transfers) {
+		const container = this.main_section.find('[data-field="pending_transfers"]');
+		container.empty();
+		if (!transfers.length) {
+			return;
+		}
+
+		const title =
+			this.ward === this.allWardsKey
+				? __("Pending transfers (all wards you can access)")
+				: __("Pending transfers");
+
+		const rows = transfers
+			.map(row => this.render_pending_transfer_row(row))
+			.join("");
+
+		container.append(`
+			<section class="bed-board-pending" aria-label="${frappe.utils.escape_html(title)}">
+				<h4 class="bed-board-pending__title">${frappe.utils.escape_html(title)}</h4>
+				<div class="bed-board-pending__table-wrap">
+					<table class="bed-board-pending__table table table-bordered">
+						<thead>
+							<tr>
+								<th>${__("Patient")}</th>
+								<th>${__("From")}</th>
+								<th>${__("To")}</th>
+								<th>${__("Requested")}</th>
+								<th>${__("Status")}</th>
+								<th>${__("Actions")}</th>
+							</tr>
+						</thead>
+						<tbody>${rows}</tbody>
+					</table>
+				</div>
+			</section>
+		`);
+
+		container.find("[data-transfer-action]").on("click", event => {
+			const button = event.currentTarget;
+			const request_name = button.getAttribute("data-request-name");
+			const action = button.getAttribute("data-transfer-action");
+			if (!request_name || !action) {
+				return;
+			}
+			healthcare.transfer_workflow.run_action(request_name, action, () => this.load_board());
+		});
+	}
+
+	render_pending_transfer_row(row) {
+		let patient_cell;
+		if (row.phi_visible && row.inpatient_record) {
+			patient_cell = `<a href="/app/inpatient-record/${encodeURIComponent(
+				row.inpatient_record,
+			)}">${frappe.utils.escape_html(row.patient_name || row.patient)}</a>`;
+		} else if (row.phi_visible) {
+			patient_cell = frappe.utils.escape_html(row.patient_name || row.patient || __("Patient"));
+		} else {
+			patient_cell = `<span class="text-muted">${__("Patient")}</span>`;
+		}
+
+		const requested = row.requested_on
+			? frappe.datetime.str_to_user(row.requested_on)
+			: "";
+		const status = healthcare.transfer_workflow.status_label(row.status);
+		const request_link = `<a class="text-muted small" href="/app/inpatient-transfer-request/${encodeURIComponent(
+			row.name,
+		)}">${frappe.utils.escape_html(row.name)}</a>`;
+
+		const actions = [];
+		if (row.can_approve) {
+			actions.push(
+				`<button type="button" class="btn btn-xs btn-primary" data-transfer-action="approve" data-request-name="${frappe.utils.escape_html(
+					row.name,
+				)}">${__("Approve")}</button>`,
+			);
+		}
+		if (row.can_reject) {
+			actions.push(
+				`<button type="button" class="btn btn-xs btn-default" data-transfer-action="reject" data-request-name="${frappe.utils.escape_html(
+					row.name,
+				)}">${__("Reject")}</button>`,
+			);
+		}
+		if (row.can_confirm_arrival) {
+			actions.push(
+				`<button type="button" class="btn btn-xs btn-primary" data-transfer-action="confirm_arrival" data-request-name="${frappe.utils.escape_html(
+					row.name,
+				)}">${__("Confirm Arrival")}</button>`,
+			);
+		}
+		if (row.can_cancel) {
+			actions.push(
+				`<button type="button" class="btn btn-xs btn-default" data-transfer-action="cancel" data-request-name="${frappe.utils.escape_html(
+					row.name,
+				)}">${__("Cancel")}</button>`,
+			);
+		}
+
+		const actions_html = actions.length
+			? `<div class="bed-board-pending__actions">${actions.join("")}</div>`
+			: `<span class="text-muted small">${__("View only")}</span>`;
+
+		return `<tr>
+			<td>${patient_cell}</td>
+			<td>${frappe.utils.escape_html(row.from_service_unit)}</td>
+			<td>${frappe.utils.escape_html(row.to_service_unit)}</td>
+			<td>${frappe.utils.escape_html(requested)}<div>${request_link}</div></td>
+			<td>${frappe.utils.escape_html(status)}</td>
+			<td>${actions_html}</td>
+		</tr>`;
 	}
 
 	render_summary(summary) {
