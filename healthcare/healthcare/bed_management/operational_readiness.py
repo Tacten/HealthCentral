@@ -297,7 +297,8 @@ def validate_operational_readiness_update(
 
 	validate_transition(from_state, to_state)
 	validate_transition_reason(from_state, to_state, reason)
-	validate_state_for_physical_occupancy(service_unit, to_state)
+	if not (from_state == HELD_FOR_RETURN and to_state in VACANT_READY):
+		validate_state_for_physical_occupancy(service_unit, to_state)
 
 
 def record_status_history(
@@ -317,6 +318,46 @@ def record_status_history(
 			"changed_on": now_datetime(),
 		}
 	).insert(ignore_permissions=True)
+
+
+def _transition_operational_readiness_internal(
+	service_unit: str, new_state: str, *, reason: str | None = None
+) -> None:
+	"""Bed-management workflow transition (procedure hold, release); not desk form edits."""
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
+	from_state = doc.operational_readiness or VACANT
+	reason = (reason or "").strip() or None
+	validate_operational_readiness_update(
+		service_unit,
+		from_state,
+		new_state,
+		reason,
+		check_permission=False,
+	)
+	doc.operational_readiness = new_state
+	doc.flags.via_operational_readiness_transition = True
+	doc.flags.transition_reason = reason
+	doc.save(ignore_permissions=True)
+
+
+def apply_procedure_home_bed_hold(service_unit: str) -> None:
+	"""Mark the home ward bed Held for return while the patient is at procedure (BR-06)."""
+	if not service_unit or not is_inpatient_bed(service_unit):
+		return
+	current = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	if current == HELD_FOR_RETURN:
+		return
+	_transition_operational_readiness_internal(service_unit, HELD_FOR_RETURN)
+
+
+def clear_procedure_home_bed_hold(service_unit: str) -> None:
+	"""Release procedure hold when the home bed is vacated or the stay moves elsewhere."""
+	if not service_unit:
+		return
+	current = frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
+	if current != HELD_FOR_RETURN:
+		return
+	_transition_operational_readiness_internal(service_unit, VACANT)
 
 
 @frappe.whitelist()
