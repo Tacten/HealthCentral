@@ -1,8 +1,11 @@
 # Copyright (c) 2025, Tacten and contributors
 
+from unittest import mock
+
 import frappe
 from frappe.utils import add_to_date, now_datetime
 
+from healthcare.healthcare.bed_management import housekeeping_task as hk_task_module
 from healthcare.healthcare.bed_management.housekeeping_task import (
 	HOUSEKEEPING_ROLE,
 	amend_cancelled_housekeeping_task,
@@ -322,3 +325,66 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 			READY, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
 		)
 		self.assertTrue(is_bed_in_open_allocatable_pool(bed.name))
+
+	def test_nursing_cannot_skip_cleaning_to_ready(self):
+		bed = create_beds("_Test HK Nurse Skip")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		self._discharge_to_cleaning(bed.name)
+
+		nurse = "_test_hk_nurse_skip@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "NurseSkip",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.set_user(nurse)
+		try:
+			with self.assertRaises(frappe.PermissionError):
+				skip_cleaning_to_ready(bed.name, reason="Nurse bypass.")
+			self.assertEqual(
+				CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+			)
+		finally:
+			frappe.set_user("Administrator")
+
+	def test_verify_acquires_bed_lock_before_task_lock(self):
+		bed = create_beds("_Test HK Lock Order")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+
+		frappe.set_user(HOUSEKEEPER)
+		assign_housekeeping_task(task_name)
+		start_housekeeping_cleaning(task_name)
+		complete_housekeeping_cleaning(task_name)
+		frappe.set_user("Administrator")
+
+		lock_order: list[str] = []
+		real_bed_lock = hk_task_module.lock_inpatient_bed_for_housekeeping
+		real_task_lock = hk_task_module._load_housekeeping_task_for_update
+
+		def track_bed(service_unit: str) -> None:
+			lock_order.append("bed")
+			return real_bed_lock(service_unit)
+
+		def track_task(name: str):
+			lock_order.append("task")
+			return real_task_lock(name)
+
+		with (
+			mock.patch.object(hk_task_module, "lock_inpatient_bed_for_housekeeping", side_effect=track_bed),
+			mock.patch.object(hk_task_module, "_load_housekeeping_task_for_update", side_effect=track_task),
+		):
+			verify_housekeeping_task(task_name)
+
+		self.assertEqual(["bed", "task"], lock_order)

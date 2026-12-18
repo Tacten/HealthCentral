@@ -74,8 +74,21 @@ def _load_housekeeping_task_for_update(name: str):
 	return frappe.get_doc("Bed Housekeeping Task", name)
 
 
+def _lock_bed_then_housekeeping_task(name: str):
+	"""Lock the inpatient bed before its housekeeping task (consistent global order)."""
+	service_unit = frappe.db.get_value("Bed Housekeeping Task", name, "service_unit")
+	if not service_unit:
+		frappe.throw(_("Housekeeping task {0} was not found.").format(frappe.bold(name)))
+	lock_inpatient_bed_for_housekeeping(service_unit)
+	return _load_housekeeping_task_for_update(name)
+
+
 def user_may_pick_housekeeping_assignee() -> bool:
 	return bool(set(frappe.get_roles()).intersection(HOUSEKEEPING_ASSIGN_ROLES))
+
+
+def user_may_skip_cleaning_to_ready() -> bool:
+	return bool(set(frappe.get_roles()).intersection(HOUSEKEEPING_ADMIN_ROLES))
 
 
 def assert_housekeeping_assignee(assignee: str) -> None:
@@ -186,12 +199,12 @@ def refresh_housekeeping_overdue_for_desk() -> int:
 @frappe.whitelist()
 def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
-	task = _load_housekeeping_task_for_update(name)
+	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	if not user_may_assign_housekeeping_task(task):
 		frappe.throw(_("You cannot assign housekeeping tasks."), frappe.PermissionError)
 
-	lock_inpatient_bed_for_housekeeping(task.service_unit)
+	task = _lock_bed_then_housekeeping_task(name)
 
 	if assigned_to is not None and not isinstance(assigned_to, str):
 		frappe.throw(_("Invalid assignee."))
@@ -219,11 +232,11 @@ def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 @frappe.whitelist()
 def start_housekeeping_cleaning(name: str) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
-	task = _load_housekeeping_task_for_update(name)
+	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	assert_user_may_work_task(task)
 	assert_housekeeping_transition(task.status, "In Progress")
-
+	task = _lock_bed_then_housekeeping_task(name)
 	task.status = "In Progress"
 	if not task.cleaning_started_on:
 		task.cleaning_started_on = now_datetime()
@@ -234,10 +247,11 @@ def start_housekeeping_cleaning(name: str) -> str:
 @frappe.whitelist()
 def complete_housekeeping_cleaning(name: str, exception_remarks: str | None = None) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
-	task = _load_housekeeping_task_for_update(name)
+	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	assert_user_may_work_task(task)
 	assert_housekeeping_transition(task.status, "Pending Verification")
+	task = _lock_bed_then_housekeeping_task(name)
 
 	task.status = "Pending Verification"
 	task.cleaning_ended_on = now_datetime()
@@ -250,13 +264,14 @@ def complete_housekeeping_cleaning(name: str, exception_remarks: str | None = No
 @frappe.whitelist()
 def verify_housekeeping_task(name: str) -> str:
 	name = _assert_whitelisted_name(name, label=_("Invalid housekeeping task."))
-	task = _load_housekeeping_task_for_update(name)
+	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	if not user_may_verify_housekeeping_task():
 		frappe.throw(_("You cannot verify housekeeping tasks."), frappe.PermissionError)
 	assert_housekeeping_transition(task.status, "Completed")
 
-	lock_inpatient_bed_for_housekeeping(task.service_unit)
+	task = _lock_bed_then_housekeeping_task(name)
+	assert_housekeeping_transition(task.status, "Completed")
 
 	task.status = "Completed"
 	verified = now_datetime()
@@ -276,10 +291,14 @@ def request_housekeeping_reclean(name: str, exception_remarks: str) -> str:
 	if not exception_remarks:
 		frappe.throw(_("Remarks are required for a re-clean request."), title=_("Remarks Required"))
 
-	task = _load_housekeeping_task_for_update(name)
+	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
 	if not user_may_verify_housekeeping_task():
 		frappe.throw(_("You cannot request a re-clean."), frappe.PermissionError)
+	if task.status != "Pending Verification":
+		frappe.throw(_("Re-clean can only be requested while verification is pending."))
+
+	task = _lock_bed_then_housekeeping_task(name)
 	if task.status != "Pending Verification":
 		frappe.throw(_("Re-clean can only be requested while verification is pending."))
 
@@ -301,9 +320,9 @@ def cancel_housekeeping_task(name: str, reason: str | None = None) -> str:
 	if not user_may_pick_housekeeping_assignee():
 		frappe.throw(_("You cannot cancel housekeeping tasks."), frappe.PermissionError)
 
-	task = _load_housekeeping_task_for_update(name)
+	task = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", task, throw=True)
-	lock_inpatient_bed_for_housekeeping(task.service_unit)
+	task = _lock_bed_then_housekeeping_task(name)
 	assert_housekeeping_transition(task.status, "Cancelled")
 
 	task.status = "Cancelled"
@@ -323,14 +342,16 @@ def amend_cancelled_housekeeping_task(name: str, reason: str | None = None) -> s
 	if not user_may_pick_housekeeping_assignee():
 		frappe.throw(_("You cannot amend housekeeping tasks."), frappe.PermissionError)
 
-	cancelled = _load_housekeeping_task_for_update(name)
+	cancelled = frappe.get_doc("Bed Housekeeping Task", name)
 	frappe.has_permission("Bed Housekeeping Task", "write", cancelled, throw=True)
 	if cancelled.status != "Cancelled":
 		frappe.throw(_("Only cancelled tasks can be amended."), title=_("Not Cancelled"))
 	if cancelled.task_type != "Post-Discharge Cleaning":
 		frappe.throw(_("Only post-discharge cleaning tasks can be amended."), title=_("Invalid Task Type"))
 
-	lock_inpatient_bed_for_housekeeping(cancelled.service_unit)
+	cancelled = _lock_bed_then_housekeeping_task(name)
+	if cancelled.status != "Cancelled":
+		frappe.throw(_("Only cancelled tasks can be amended."), title=_("Not Cancelled"))
 	operational_state = frappe.db.get_value(
 		"Healthcare Service Unit", cancelled.service_unit, "operational_readiness"
 	)
@@ -372,7 +393,7 @@ def amend_cancelled_housekeeping_task(name: str, reason: str | None = None) -> s
 @frappe.whitelist()
 def skip_cleaning_to_ready(service_unit: str, reason: str | None = None) -> None:
 	service_unit = _assert_whitelisted_name(service_unit, label=_("Invalid bed."))
-	if not user_may_pick_housekeeping_assignee():
+	if not user_may_skip_cleaning_to_ready():
 		frappe.throw(_("You cannot skip post-discharge cleaning."), frappe.PermissionError)
 	if not frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required"):
 		frappe.throw(_("Post-discharge cleaning is already disabled in Healthcare Settings."))
@@ -394,6 +415,9 @@ def _other_active_task_on_bed(service_unit: str, *, exclude: str | None = None) 
 
 def force_verify_housekeeping_task(name: str, *, user: str | None = None) -> None:
 	"""Administrator path that closes a task without stepping through the UI lifecycle."""
+	service_unit = frappe.db.get_value("Bed Housekeeping Task", name, "service_unit")
+	if service_unit:
+		lock_inpatient_bed_for_housekeeping(service_unit)
 	_load_housekeeping_task_for_update(name)
 	task = frappe.get_doc("Bed Housekeeping Task", name)
 	verified = now_datetime()
