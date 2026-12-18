@@ -308,9 +308,15 @@ def get_bed_board(ward: str) -> dict:
 		board_rows.append(row)
 
 	summary = build_summary(board_rows)
+
+	from healthcare.healthcare.bed_management.transfer_approval import build_pending_transfer_worklist
+
+	pending_transfers = build_pending_transfer_worklist(ward)
+
 	return {
 		"ward": ward,
 		"summary": summary,
 		"beds": board_rows,
+		"pending_transfers": pending_transfers,
 		"fetched_at": now_datetime(),
 	}

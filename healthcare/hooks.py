@@ -46,6 +46,9 @@ doctype_js = {
 }
 doctype_list_js = {
 	"Bed Housekeeping Task": ("healthcare/doctype/bed_housekeeping_task/bed_housekeeping_task_list.js"),
+	"Inpatient Transfer History": (
+		"healthcare/doctype/inpatient_transfer_history/inpatient_transfer_history_list.js"
+	),
 }
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
