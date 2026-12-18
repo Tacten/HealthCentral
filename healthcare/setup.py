@@ -34,6 +34,7 @@ data = {
 		"Laboratory User",
 		"Nursing User",
 		"Housekeeping User",
+		"Maintenance User",
 		"Physician",
 		"Patient",
 	],

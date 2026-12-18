@@ -76,7 +76,11 @@ def bed_has_blocking_cleaning_or_maintenance(
 		)
 	if operational_readiness in (CLEANING, MAINTENANCE):
 		return True
-	return bed_has_open_housekeeping_task(service_unit)
+	if bed_has_open_housekeeping_task(service_unit):
+		return True
+	from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+	return bed_has_active_maintenance_task(service_unit)
 
 
 def deactivation_blockers(service_unit: str, *, operational_readiness: str | None = None) -> list[str]:

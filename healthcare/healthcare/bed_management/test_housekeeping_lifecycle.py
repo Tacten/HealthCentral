@@ -207,6 +207,47 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		with self.assertRaises(frappe.PermissionError):
 			assign_housekeeping_task(task_name, "Administrator")
 
+	def test_nursing_can_reassign_housekeeping_task(self):
+		bed = create_beds("_Test HK Nurse Reassign")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		frappe.set_user("Administrator")
+		assign_housekeeping_task(task_name, HOUSEKEEPER)
+
+		nurse = "_test_hk_nurse_reassign@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "NurseReassign",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.set_user(nurse)
+		try:
+			other = "_test_hk_other@example.com"
+			if not frappe.db.exists("User", other):
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": other,
+						"first_name": "OtherHK",
+						"send_welcome_email": 0,
+						"roles": [{"role": "Housekeeping User"}],
+					}
+				).insert(ignore_permissions=True)
+			assign_housekeeping_task(task_name, other)
+			self.assertEqual(other, frappe.db.get_value("Bed Housekeeping Task", task_name, "assigned_to"))
+		finally:
+			frappe.set_user("Administrator")
+
 	def test_housekeeper_cannot_reassign_assigned_task(self):
 		bed = create_beds("_Test HK Reassign")[0]
 		bed.operational_readiness = READY
