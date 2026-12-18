@@ -282,6 +282,11 @@ def get_bed_board(ward: str) -> dict:
 	if not ward:
 		frappe.throw(_("Choose a ward or view all inpatient beds."))
 
+	if frappe.db.get_single_value("Healthcare Settings", "bed_reservation_enabled"):
+		from healthcare.healthcare.bed_management.bed_reservation import expire_due_bed_reservations
+
+		expire_due_bed_reservations()
+
 	beds = _beds_for_board(ward)
 	bed_names = [bed.name for bed in beds]
 	occupancy_map = _occupancy_by_bed(bed_names)
