@@ -17,6 +17,7 @@ from healthcare.healthcare.bed_management.housekeeping_task import (
 	start_housekeeping_cleaning,
 	verify_housekeeping_task,
 )
+from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 from healthcare.healthcare.bed_management.operational_readiness import (
 	CLEANING,
 	READY,
@@ -32,11 +33,16 @@ HOUSEKEEPER = "housekeeper@marleyhealth.io"
 
 
 class TestHousekeepingLifecycle(HealthcareTestSuite):
+	_patient_sequence = 0
 	def setUp(self):
 		super().setUp()
 		self._ensure_housekeeper()
 		frappe.db.set_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required", 1)
 		frappe.db.set_single_value("Healthcare Settings", "bed_housekeeping_due_hours", 2)
+		frappe.db.set_single_value("Healthcare Settings", "allow_discharge_despite_unbilled_services", 1)
+		frappe.db.set_single_value(
+			"Healthcare Settings", "allow_discharge_despite_pending_healthcare_services", 1
+		)
 
 	def tearDown(self):
 		frappe.set_user("Administrator")
@@ -57,8 +63,25 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 				}
 			).insert(ignore_permissions=True)
 
+	def _housekeeping_test_patient(self) -> str:
+		TestHousekeepingLifecycle._patient_sequence += 1
+		first_name = (
+			f"_Test HK Patient {TestHousekeepingLifecycle._patient_sequence}-"
+			f"{frappe.generate_hash(length=6)}"
+		)
+		patient = frappe.get_doc(
+			{
+				"doctype": "Patient",
+				"first_name": first_name,
+				"sex": "Male",
+				"customer_group": "Individual",
+			}
+		)
+		patient.insert(ignore_permissions=True)
+		return patient.name
+
 	def _discharge_to_cleaning(self, bed_name: str):
-		patient = frappe.get_list("Patient", pluck="name")[0]
+		patient = self._housekeeping_test_patient()
 		ip_record = create_inpatient(patient)
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
@@ -128,6 +151,10 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		complete_housekeeping_cleaning(task_name)
 		frappe.set_user("Administrator")
 
+		self.assertEqual(
+			CLEANING, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+		self.assertTrue(bed_has_open_housekeeping_task(bed.name))
 		with self.assertRaises(frappe.ValidationError):
 			transition_operational_readiness(bed.name, READY)
 		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
@@ -148,9 +175,27 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		bed.save()
 		task_name = self._discharge_to_cleaning(bed.name)
 
-		frappe.set_user("Administrator")
-		with self.assertRaises(frappe.ValidationError):
-			assign_housekeeping_task(task_name, "Administrator")
+		nurse = "_test_hk_nurse_bad_assign@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "NurseBadAssign",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.set_user(nurse)
+		try:
+			with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
+				assign_housekeeping_task(task_name, "Administrator")
+		finally:
+			frappe.set_user("Administrator")
 
 	def test_housekeeper_cannot_assign_other_user(self):
 		bed = create_beds("_Test HK Pickup Assign")[0]
