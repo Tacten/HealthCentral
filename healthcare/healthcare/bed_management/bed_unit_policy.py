@@ -55,7 +55,7 @@ def bed_has_live_reservation(service_unit: str) -> bool:
 
 
 def bed_has_open_housekeeping_task(service_unit: str) -> bool:
-	if not frappe.db.table_exists("tabBed Housekeeping Task"):
+	if not frappe.db.table_exists("Bed Housekeeping Task"):
 		return False
 	from healthcare.healthcare.bed_management.housekeeping_task import HOUSEKEEPING_ACTIVE_STATUSES
 
