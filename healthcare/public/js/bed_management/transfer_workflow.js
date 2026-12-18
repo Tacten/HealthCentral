@@ -5,13 +5,16 @@ frappe.provide("healthcare.transfer_workflow");
 const TRANSFER_REQUEST_DOCTYPE = "Inpatient Transfer Request";
 
 function call_transfer_method(request_name, method, args = {}) {
-	return frappe.call({
-		doc: { doctype: TRANSFER_REQUEST_DOCTYPE, name: request_name },
-		method,
-		args,
-		freeze: true,
-		freeze_message: __("Updating transfer request…"),
-	});
+	// run_doc_method needs a loaded document; doctype+name alone leaves docs null on v16.
+	return frappe.db.get_doc(TRANSFER_REQUEST_DOCTYPE, request_name).then(doc =>
+		frappe.call({
+			method,
+			doc,
+			args,
+			freeze: true,
+			freeze_message: __("Updating transfer request…"),
+		}),
+	);
 }
 
 function prompt_rejection_reason() {
