@@ -53,11 +53,25 @@ def set_operational_readiness_after_discharge(
 
 
 def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | None = None) -> str | None:
+	from healthcare.healthcare.bed_management.housekeeping_task import (
+		HOUSEKEEPING_ACTIVE_STATUSES,
+		lock_inpatient_bed_for_housekeeping,
+		task_due_by,
+	)
+
+	lock_inpatient_bed_for_housekeeping(service_unit)
+
 	if frappe.db.exists(
 		"Bed Housekeeping Task",
-		{"service_unit": service_unit, "status": "Open", "task_type": "Post-Discharge Cleaning"},
+		{
+			"service_unit": service_unit,
+			"status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)],
+			"task_type": "Post-Discharge Cleaning",
+		},
 	):
 		return None
+
+	requested_on = now_datetime()
 
 	task = frappe.get_doc(
 		{
@@ -66,14 +80,16 @@ def create_bed_housekeeping_task(service_unit: str, *, inpatient_record: str | N
 			"task_type": "Post-Discharge Cleaning",
 			"status": "Open",
 			"inpatient_record": inpatient_record,
-			"requested_on": now_datetime(),
+			"requested_on": requested_on,
+			"due_by": task_due_by(requested_on),
 		}
 	)
+	task.flags.via_housekeeping_lifecycle = True
 	task.insert(ignore_permissions=True)
 	return task.name
 
 
-def mark_bed_ready_after_cleaning(service_unit: str) -> None:
+def mark_bed_ready_after_cleaning(service_unit: str, *, reason: str | None = None) -> None:
 	from_state = (
 		frappe.db.get_value("Healthcare Service Unit", service_unit, "operational_readiness") or VACANT
 	)
@@ -85,24 +101,28 @@ def mark_bed_ready_after_cleaning(service_unit: str) -> None:
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	doc.operational_readiness = to_state
 	doc.flags.via_operational_readiness_transition = True
-	doc.flags.transition_reason = _("Post-discharge cleaning completed.")
+	doc.flags.transition_reason = reason or _("Post-discharge cleaning completed.")
 	doc.save(ignore_permissions=True)
 
 
 def complete_open_cleaning_task(service_unit: str) -> None:
+	from healthcare.healthcare.bed_management.housekeeping_task import (
+		HOUSEKEEPING_ACTIVE_STATUSES,
+		force_verify_housekeeping_task,
+		lock_inpatient_bed_for_housekeeping,
+	)
+
+	lock_inpatient_bed_for_housekeeping(service_unit)
+
 	for name in frappe.get_all(
 		"Bed Housekeeping Task",
 		filters={
 			"service_unit": service_unit,
-			"status": "Open",
+			"status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)],
 			"task_type": "Post-Discharge Cleaning",
 		},
 		pluck="name",
 	):
-		frappe.db.set_value(
-			"Bed Housekeeping Task",
-			name,
-			{"status": "Completed", "completed_on": now_datetime()},
-			update_modified=True,
-		)
+		force_verify_housekeeping_task(name)
+
 	mark_bed_ready_after_cleaning(service_unit)

@@ -33,6 +33,7 @@ data = {
 		"LabTest Approver",
 		"Laboratory User",
 		"Nursing User",
+		"Housekeeping User",
 		"Physician",
 		"Patient",
 	],

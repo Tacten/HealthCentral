@@ -297,6 +297,14 @@ def validate_operational_readiness_update(
 
 	validate_transition(from_state, to_state)
 	validate_transition_reason(from_state, to_state, reason)
+	if from_state == CLEANING and to_state in VACANT_READY:
+		from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
+
+		if bed_has_open_housekeeping_task(service_unit):
+			frappe.throw(
+				_("Complete or cancel open housekeeping tasks before releasing this bed from Cleaning."),
+				title=_("Housekeeping In Progress"),
+			)
 	if not (from_state == HELD_FOR_RETURN and to_state in VACANT_READY):
 		validate_state_for_physical_occupancy(service_unit, to_state)
 

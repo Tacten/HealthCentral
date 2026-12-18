@@ -9,9 +9,23 @@
   "task_type",
   "status",
   "column_break_1",
+  "assigned_to",
+  "assigned_on",
+  "is_overdue",
+  "due_by",
   "inpatient_record",
+  "amended_from",
   "requested_on",
-  "completed_on"
+  "timestamps_section",
+  "cleaning_started_on",
+  "cleaning_ended_on",
+  "column_break_ts",
+  "verified_on",
+  "verified_by",
+  "completed_on",
+  "exception_section",
+  "is_reclean",
+  "exception_remarks"
  ],
  "fields": [
   {
@@ -20,7 +34,8 @@
    "in_list_view": 1,
    "label": "Healthcare Service Unit",
    "options": "Healthcare Service Unit",
-   "reqd": 1
+   "reqd": 1,
+   "set_only_once": 1
   },
   {
    "default": "Post-Discharge Cleaning",
@@ -37,7 +52,8 @@
    "fieldtype": "Select",
    "in_list_view": 1,
    "label": "Status",
-   "options": "Open\nCompleted\nCancelled",
+   "options": "Open\nAssigned\nIn Progress\nPending Verification\nCompleted\nCancelled",
+   "read_only": 1,
    "reqd": 1
   },
   {
@@ -45,10 +61,45 @@
    "fieldtype": "Column Break"
   },
   {
+   "fieldname": "assigned_to",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Assigned To",
+   "options": "User"
+  },
+  {
+   "fieldname": "assigned_on",
+   "fieldtype": "Datetime",
+   "label": "Assigned On",
+   "read_only": 1
+  },
+  {
+   "default": "0",
+   "fieldname": "is_overdue",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Overdue",
+   "read_only": 1
+  },
+  {
+   "fieldname": "due_by",
+   "fieldtype": "Datetime",
+   "label": "Due By",
+   "read_only": 1
+  },
+  {
    "fieldname": "inpatient_record",
    "fieldtype": "Link",
    "label": "Inpatient Record",
-   "options": "Inpatient Record"
+   "options": "Inpatient Record",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "options": "Bed Housekeeping Task",
+   "read_only": 1
   },
   {
    "fieldname": "requested_on",
@@ -57,10 +108,60 @@
    "read_only": 1
   },
   {
+   "fieldname": "timestamps_section",
+   "fieldtype": "Section Break",
+   "label": "Timestamps"
+  },
+  {
+   "fieldname": "cleaning_started_on",
+   "fieldtype": "Datetime",
+   "label": "Cleaning Started On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "cleaning_ended_on",
+   "fieldtype": "Datetime",
+   "label": "Cleaning Ended On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_ts",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "verified_on",
+   "fieldtype": "Datetime",
+   "label": "Verified On",
+   "read_only": 1
+  },
+  {
+   "fieldname": "verified_by",
+   "fieldtype": "Link",
+   "label": "Verified By",
+   "options": "User",
+   "read_only": 1
+  },
+  {
    "fieldname": "completed_on",
    "fieldtype": "Datetime",
    "label": "Completed On",
    "read_only": 1
+  },
+  {
+   "fieldname": "exception_section",
+   "fieldtype": "Section Break",
+   "label": "Exceptions"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_reclean",
+   "fieldtype": "Check",
+   "label": "Re-clean"
+  },
+  {
+   "fieldname": "exception_remarks",
+   "fieldtype": "Small Text",
+   "label": "Exception Remarks"
   }
  ],
  "index_web_pages_for_search": 1,
@@ -86,6 +187,17 @@
   },
   {
    "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
+  {
    "email": 1,
    "export": 1,
    "print": 1,
@@ -93,6 +205,30 @@
    "report": 1,
    "role": "Nursing User",
    "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Housekeeping User",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Healthcare Administrator",
+   "write": 1
+  },
+  {
+   "permlevel": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
    "write": 1
   }
  ],

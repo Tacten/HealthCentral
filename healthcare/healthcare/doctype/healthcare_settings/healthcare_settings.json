@@ -39,6 +39,7 @@
   "bed_reservation_enabled",
   "bed_reservation_grace_hours",
   "bed_post_discharge_cleaning_required",
+  "bed_housekeeping_due_hours",
   "column_break_bed_mgmt",
   "allow_discharge_despite_unbilled_services",
   "allow_discharge_despite_pending_healthcare_services",
@@ -392,6 +393,14 @@
    "fieldname": "bed_post_discharge_cleaning_required",
    "fieldtype": "Check",
    "label": "Require Post-Discharge Cleaning"
+  },
+  {
+   "default": "4",
+   "depends_on": "eval:doc.bed_post_discharge_cleaning_required",
+   "description": "Hours after a housekeeping task is requested before it is marked overdue.",
+   "fieldname": "bed_housekeeping_due_hours",
+   "fieldtype": "Float",
+   "label": "Housekeeping Due Period (Hours)"
   },
   {
    "fieldname": "column_break_bed_mgmt",

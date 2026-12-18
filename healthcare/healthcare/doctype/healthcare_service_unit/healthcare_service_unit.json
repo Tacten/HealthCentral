@@ -343,6 +343,10 @@
    "share": 1
   },
   {
+   "read": 1,
+   "role": "Housekeeping User"
+  },
+  {
    "create": 1,
    "delete": 1,
    "email": 1,
