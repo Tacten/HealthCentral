@@ -187,10 +187,10 @@ scheduler_events = {
 	"all": [
 		"healthcare.healthcare.doctype.patient_appointment.patient_appointment.send_appointment_reminder",
 		"healthcare.healthcare.api.medication.schedule_due_medications",
+		"healthcare.healthcare.bed_management.bed_reservation.expire_due_bed_reservations",
 	],
 	"hourly": [
 		"healthcare.healthcare.api.nursing_tasks.lapse_missed_tasks",
-		"healthcare.healthcare.bed_management.bed_reservation.expire_due_bed_reservations",
 		"healthcare.healthcare.bed_management.housekeeping_task.refresh_overdue_housekeeping_tasks",
 	],
 	"daily": [
