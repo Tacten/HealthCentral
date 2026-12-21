@@ -146,9 +146,7 @@ class TestBedAuditPermissions(HealthcareTestSuite):
 		self._ensure_bed_admin_user()
 		bed = create_beds("_Test Bed Admin HSU Permlevel")[0]
 		frappe.set_user(BED_ADMIN_USER)
-		self.assertTrue(
-			frappe.has_permission("Healthcare Service Unit", "read", bed.name, permlevel=1)
-		)
+		self.assertTrue(frappe.has_permission("Healthcare Service Unit", "read", bed.name, permlevel=1))
 		doc = frappe.get_doc("Healthcare Service Unit", bed.name)
 		self.assertEqual(doc.operational_readiness, doc.get("operational_readiness"))
 		frappe.set_user("Administrator")

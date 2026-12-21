@@ -10,9 +10,7 @@ def execute():
 	only received permlevel 0 in setup_bed_management_admin_role, so the desk form hid them."""
 	if not frappe.db.exists("Role", BED_ADMIN_ROLE):
 		return
-	if frappe.db.get_value(
-		"Custom DocPerm", {"parent": HSU_DOCTYPE, "role": BED_ADMIN_ROLE, "permlevel": 1}
-	):
+	if frappe.db.get_value("Custom DocPerm", {"parent": HSU_DOCTYPE, "role": BED_ADMIN_ROLE, "permlevel": 1}):
 		return
 
 	add_permission(HSU_DOCTYPE, BED_ADMIN_ROLE, permlevel=1, ptype="read")
