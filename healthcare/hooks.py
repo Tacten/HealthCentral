@@ -120,6 +120,9 @@ permission_query_conditions = {
 	"Healthcare Service Unit": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_service_unit_query"
 	),
+	"Patient Transport Request": (
+		"healthcare.healthcare.bed_management.patient_transport.get_permission_query_conditions"
+	),
 }
 
 has_permission = {
@@ -131,6 +134,9 @@ has_permission = {
 	),
 	"Healthcare Service Unit": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_service_unit_permission"
+	),
+	"Patient Transport Request": (
+		"healthcare.healthcare.bed_management.patient_transport.has_transport_permission"
 	),
 }
 
