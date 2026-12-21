@@ -188,15 +188,28 @@ class WardScope:
 
 	def current_unit_of(self, patient):
 		"""The bed of an open admission, else the bay of an open emergency visit."""
+		inpatient_record = frappe.db.get_value("Patient", patient, "inpatient_record")
 		occupancy = frappe.get_all(
 			"Inpatient Occupancy",
-			filters={"parent": frappe.db.get_value("Patient", patient, "inpatient_record"), "left": 0},
+			filters={"parent": inpatient_record, "left": 0},
 			pluck="service_unit",
 			order_by="idx desc",
 			limit=1,
 		)
 		if occupancy:
 			return occupancy[0]
+
+		if inpatient_record and frappe.db.get_value(
+			"Inpatient Record", inpatient_record, "status"
+		) == "Admission Scheduled":
+			reserved_bed = frappe.db.get_value(
+				"Bed Reservation",
+				{"patient": patient, "status": "Active", "docstatus": 1},
+				"service_unit",
+				order_by="creation desc",
+			)
+			if reserved_bed:
+				return reserved_bed
 
 		visit = frappe.get_all(
 			"Emergency Record",

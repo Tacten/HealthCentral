@@ -47,3 +47,4 @@ healthcare.patches.v16_0.init_bed_event_notification_settings
 healthcare.patches.v16_0.migrate_bed_suitability_rules_catalogue
 healthcare.patches.v16_0.setup_bed_management_admin_role
 healthcare.patches.v16_0.set_bed_capacity_threshold_defaults
+healthcare.patches.v16_0.set_bed_management_policy_defaults

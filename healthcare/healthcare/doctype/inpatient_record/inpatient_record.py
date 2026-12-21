@@ -10,6 +10,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.model.mapper import get_mapped_doc
 from frappe.utils import (
+	cint,
 	flt,
 	get_datetime,
 	get_link_to_form,
@@ -141,32 +142,44 @@ class InpatientRecord(Document):
 		create_orders_from_treatment_counselling(self)
 
 	@frappe.whitelist()
-	def discharge(self):
-		discharge_patient(self)
+	def discharge(self, discharge_barrier_override_reason=None):
+		discharge_patient(
+			self, discharge_barrier_override_reason=discharge_barrier_override_reason
+		)
 
 	@frappe.whitelist()
-	def transfer(self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None):
-		placement_action = None
-		if service_unit and not txred:
-			placement_action = (
-				"Transfer"
-				if any(
-					occ.transferred_for_procedure == 0 and occ.left == 0
-					for occ in (self.inpatient_occupancies or [])
+	def transfer(
+		self,
+		service_unit,
+		check_in,
+		leave_from=None,
+		txred=0,
+		suitability_override_reason=None,
+		transfer_reason=None,
+	):
+		if cint(txred):
+			if leave_from:
+				patient_leave_service_unit(self, check_in, leave_from)
+			if service_unit:
+				transfer_patient(
+					self,
+					service_unit,
+					check_in,
+					txred,
+					suitability_override_reason=suitability_override_reason,
 				)
-				else "Admit"
-			)
-		if leave_from:
-			patient_leave_service_unit(self, check_in, leave_from)
-		if service_unit:
-			transfer_patient(
-				self,
-				service_unit,
-				check_in,
-				txred,
-				suitability_override_reason=suitability_override_reason,
-				placement_action=placement_action,
-			)
+			return None
+
+		from healthcare.healthcare.bed_management.transfer_approval import process_patient_transfer
+
+		return process_patient_transfer(
+			self,
+			service_unit,
+			check_in,
+			leave_from,
+			transfer_reason=transfer_reason,
+			suitability_override_reason=suitability_override_reason,
+		)
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
@@ -523,12 +536,13 @@ def check_out_inpatient(inpatient_record, *, apply_post_discharge_readiness: boo
 			set_operational_readiness_after_discharge(service_unit, inpatient_record=inpatient_record.name)
 
 
-def discharge_patient(inpatient_record):
-	validate_nursing_tasks(inpatient_record)
+def discharge_patient(inpatient_record, discharge_barrier_override_reason=None):
+	inpatient_record.reload()
+	from healthcare.healthcare.bed_management.discharge_barriers import enforce_discharge_barriers
 
-	validate_inpatient_invoicing(inpatient_record)
-
-	validate_incomplete_service_requests(inpatient_record)
+	enforce_discharge_barriers(
+		inpatient_record, override_reason=discharge_barrier_override_reason
+	)
 
 	check_out_inpatient(inpatient_record, apply_post_discharge_readiness=True)
 	inpatient_record.discharge_datetime = now_datetime()

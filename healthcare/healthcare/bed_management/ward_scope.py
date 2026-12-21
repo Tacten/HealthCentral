@@ -67,12 +67,32 @@ def ward_scoped_inpatient_record_names(user: str | None = None) -> list[str]:
 	units = list(WardScope(user).units())
 	if not units:
 		return []
-	return frappe.get_all(
-		"Inpatient Occupancy",
-		filters={"service_unit": ["in", units], "left": 0},
-		pluck="parent",
-		distinct=True,
+	names = set(
+		frappe.get_all(
+			"Inpatient Occupancy",
+			filters={"service_unit": ["in", units], "left": 0},
+			pluck="parent",
+			distinct=True,
+		)
 	)
+	for row in frappe.get_all(
+		"Bed Reservation",
+		filters={"service_unit": ["in", units], "status": "Active", "docstatus": 1},
+		fields=["inpatient_record", "patient"],
+	):
+		if row.inpatient_record:
+			names.add(row.inpatient_record)
+			continue
+		if not row.patient:
+			continue
+		scheduled = frappe.db.get_value(
+			"Inpatient Record",
+			{"patient": row.patient, "status": "Admission Scheduled"},
+			"name",
+		)
+		if scheduled:
+			names.add(scheduled)
+	return list(names)
 
 
 def user_may_view_service_unit(service_unit: str | None, user: str | None = None) -> bool:

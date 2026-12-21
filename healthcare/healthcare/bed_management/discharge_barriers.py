@@ -1,5 +1,4 @@
 # Copyright (c) 2025, Tacten and contributors
-# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -7,12 +6,14 @@ from dataclasses import dataclass
 
 import frappe
 from frappe import _
-from frappe.exceptions import ValidationError
+from frappe.utils import cint, get_link_to_form
 
-DISCHARGE_BARRIER_OVERRIDE_ROLES = frozenset({"Healthcare Administrator", "System Manager", "Physician"})
+DISCHARGE_BARRIER_OVERRIDE_ROLES = frozenset(
+	{"Healthcare Administrator", "System Manager", "Physician"}
+)
 
 
-class DischargeBarrierError(ValidationError):
+class DischargeBarrierError(frappe.ValidationError):
 	pass
 
 
@@ -27,14 +28,42 @@ def _settings() -> frappe._dict:
 	return frappe.get_cached_doc("Healthcare Settings")
 
 
+def _barrier_enabled(fieldname: str, *, default: int = 1) -> bool:
+	value = _settings().get(fieldname)
+	if value in (None, ""):
+		return bool(default)
+	return bool(cint(value))
+
+
 def user_may_override_discharge_barriers() -> bool:
 	return bool(set(frappe.get_roles()).intersection(DISCHARGE_BARRIER_OVERRIDE_ROLES))
 
 
 def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
-	barriers = list(_stock_discharge_barriers(inpatient_record))
+	settings = _settings()
+	barriers: list[DischargeBarrier] = []
 
-	if _settings().discharge_barrier_patient_at_procedure:
+	if _barrier_enabled("discharge_barrier_unbilled_services") and not settings.allow_discharge_despite_unbilled_services:
+		barrier = _unbilled_services_barrier(inpatient_record)
+		if barrier:
+			barriers.append(barrier)
+
+	if (
+		_barrier_enabled("discharge_barrier_pending_services")
+		and not settings.allow_discharge_despite_pending_healthcare_services
+	):
+		barrier = _pending_service_requests_barrier(inpatient_record)
+		if barrier:
+			barriers.append(barrier)
+
+	if settings.validate_nursing_checklists and _barrier_enabled(
+		"discharge_barrier_mandatory_nursing_tasks"
+	):
+		barrier = _mandatory_nursing_tasks_barrier(inpatient_record)
+		if barrier:
+			barriers.append(barrier)
+
+	if _barrier_enabled("discharge_barrier_patient_at_procedure"):
 		barrier = _patient_at_procedure_barrier(inpatient_record)
 		if barrier:
 			barriers.append(barrier)
@@ -42,7 +71,9 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 	return barriers
 
 
-def enforce_discharge_barriers(inpatient_record, *, override_reason: str | None = None) -> None:
+def enforce_discharge_barriers(
+	inpatient_record, *, override_reason: str | None = None
+) -> None:
 	barriers = collect_discharge_barriers(inpatient_record)
 	if not barriers:
 		return
@@ -52,62 +83,74 @@ def enforce_discharge_barriers(inpatient_record, *, override_reason: str | None 
 		_record_discharge_barrier_override(inpatient_record, barriers, reason)
 		return
 
-	_run_stock_discharge_validators(inpatient_record)
-	_enforce_procedure_barrier(inpatient_record)
-
-
-def _stock_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
-	from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
-		validate_incomplete_service_requests,
-		validate_inpatient_invoicing,
+	lines = "".join(
+		f"<li><strong>{frappe.utils.escape_html(barrier.title)}</strong>: "
+		f"{frappe.utils.escape_html(barrier.message)}</li>"
+		for barrier in barriers
 	)
-	from healthcare.healthcare.utils import validate_nursing_tasks
-
-	validators = (
-		("mandatory_nursing_tasks", _("Mandatory Nursing Tasks"), validate_nursing_tasks),
-		("unbilled_services", _("Unbilled Services"), validate_inpatient_invoicing),
-		("pending_service_requests", _("Incomplete Service Requests"), validate_incomplete_service_requests),
-	)
-	barriers: list[DischargeBarrier] = []
-	for code, title, validator in validators:
-		barrier = _barrier_from_validator(inpatient_record, code, title, validator)
-		if barrier:
-			barriers.append(barrier)
-	return barriers
-
-
-def _barrier_from_validator(inpatient_record, code: str, title: str, validator) -> DischargeBarrier | None:
-	try:
-		validator(inpatient_record)
-	except ValidationError as exc:
-		message = exc.args[0] if exc.args else str(exc)
-		return DischargeBarrier(code=code, title=title, message=message)
-	return None
-
-
-def _run_stock_discharge_validators(inpatient_record) -> None:
-	from healthcare.healthcare.doctype.inpatient_record.inpatient_record import (
-		validate_incomplete_service_requests,
-		validate_inpatient_invoicing,
-	)
-	from healthcare.healthcare.utils import validate_nursing_tasks
-
-	validate_nursing_tasks(inpatient_record)
-	validate_inpatient_invoicing(inpatient_record)
-	validate_incomplete_service_requests(inpatient_record)
-
-
-def _enforce_procedure_barrier(inpatient_record) -> None:
-	if not _settings().discharge_barrier_patient_at_procedure:
-		return
-	barrier = _patient_at_procedure_barrier(inpatient_record)
-	if not barrier:
-		return
 	frappe.throw(
-		barrier.message,
+		_("Discharge cannot be completed until these barriers are resolved:{0}").format(
+			f"<ul>{lines}</ul>"
+		),
 		DischargeBarrierError,
-		title=barrier.title,
+		title=_("Discharge Barriers"),
 		is_minimizable=True,
+		wide=True,
+	)
+
+
+def _unbilled_services_barrier(inpatient_record) -> DischargeBarrier | None:
+	from healthcare.healthcare.doctype.inpatient_record.inpatient_record import get_pending_invoices
+
+	pending_invoices = get_pending_invoices(inpatient_record)
+	if not pending_invoices:
+		return None
+
+	parts = [f"{doctype}: {names}" for doctype, names in pending_invoices.items()]
+	return DischargeBarrier(
+		code="unbilled_services",
+		title=_("Unbilled Services"),
+		message=", ".join(parts),
+	)
+
+
+def _pending_service_requests_barrier(inpatient_record) -> DischargeBarrier | None:
+	filters = {
+		"patient": inpatient_record.patient,
+		"inpatient_record": inpatient_record.name,
+		"docstatus": 1,
+		"status": ["not in", ["Completed"]],
+	}
+	service_requests = frappe.db.get_list("Service Request", filters=filters, pluck="name")
+	if not service_requests:
+		return None
+
+	links = ", ".join(get_link_to_form("Service Request", name) for name in service_requests)
+	return DischargeBarrier(
+		code="pending_service_requests",
+		title=_("Incomplete Service Requests"),
+		message=links,
+	)
+
+
+def _mandatory_nursing_tasks_barrier(inpatient_record) -> DischargeBarrier | None:
+	tasks = frappe.get_all(
+		"Nursing Task",
+		filters={
+			"reference_name": inpatient_record.name,
+			"mandatory": 1,
+			"status": ["not in", ["Completed", "Cancelled"]],
+		},
+		pluck="name",
+	)
+	if not tasks:
+		return None
+
+	links = ", ".join(get_link_to_form("Nursing Task", name) for name in tasks)
+	return DischargeBarrier(
+		code="mandatory_nursing_tasks",
+		title=_("Mandatory Nursing Tasks"),
+		message=links,
 	)
 
 

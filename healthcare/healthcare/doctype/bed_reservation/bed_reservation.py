@@ -136,7 +136,12 @@ class BedReservation(Document):
 				title=_("Bed Not Available"),
 			)
 
-		apply_bed_reserved(self.service_unit, reservation_reason=self.notes)
+		apply_bed_reserved(
+			self.service_unit,
+			reservation_reason=self.notes,
+			reserved_until=self.expires_on,
+			reserved_for_patient=self.patient,
+		)
 		record_reservation_audit(self.name, self.service_unit, "Activate", detail=self.notes)
 		self.db_set("status", RESERVATION_ACTIVE, update_modified=False)
 

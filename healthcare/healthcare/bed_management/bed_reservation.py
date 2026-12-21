@@ -24,6 +24,8 @@ RESERVATION_RELEASED = "Released"
 RESERVATION_EXPIRED = "Expired"
 RESERVATION_CANCELLED = "Cancelled"
 
+from healthcare.healthcare.bed_management.bed_permissions import OVERRIDE_RESERVATION, user_may_override
+
 RESERVATION_OVERRIDE_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
 
 
@@ -60,7 +62,7 @@ def compute_expires_on(expected_admission: datetime | str) -> datetime:
 
 
 def user_may_override_reservation_overlap() -> bool:
-	return bool(set(frappe.get_roles()).intersection(RESERVATION_OVERRIDE_ROLES))
+	return user_may_override(OVERRIDE_RESERVATION)
 
 
 def assert_user_may_access_bed_reservation(reservation_name: str) -> None:
@@ -220,7 +222,13 @@ def release_target_state() -> str:
 	return READY
 
 
-def apply_bed_reserved(service_unit: str, *, reservation_reason: str | None = None) -> None:
+def apply_bed_reserved(
+	service_unit: str,
+	*,
+	reservation_reason: str | None = None,
+	reserved_until: datetime | str | None = None,
+	reserved_for_patient: str | None = None,
+) -> None:
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
 	if not doc.inpatient_occupancy:
 		frappe.throw(_("Reservations apply only to inpatient beds."))
@@ -228,6 +236,10 @@ def apply_bed_reserved(service_unit: str, *, reservation_reason: str | None = No
 	from_state = doc.operational_readiness or VACANT
 	validate_transition(from_state, RESERVED)
 	doc.operational_readiness = RESERVED
+	if reserved_until:
+		doc.bed_reserved_until = get_datetime(reserved_until)
+	if reserved_for_patient:
+		doc.bed_reserved_for_patient = reserved_for_patient
 	doc.flags.via_operational_readiness_transition = True
 	doc.flags.transition_reason = reservation_reason
 	doc.save(ignore_permissions=True)

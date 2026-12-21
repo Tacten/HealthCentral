@@ -9,9 +9,8 @@ from dataclasses import asdict, dataclass
 import frappe
 from frappe import _
 
+from healthcare.healthcare.bed_management.bed_permissions import OVERRIDE_SUITABILITY, user_may_override
 from healthcare.healthcare.bed_management.operational_readiness import bed_change_actor, is_inpatient_bed
-
-SUITABILITY_OVERRIDE_ROLES = frozenset({"Healthcare Administrator", "System Manager", "Physician"})
 
 RULE_GENDER = "gender"
 RULE_ISOLATION = "isolation"
@@ -38,7 +37,7 @@ class SuitabilityFinding:
 
 
 def user_may_override_bed_suitability() -> bool:
-	return bool(set(frappe.get_roles()).intersection(SUITABILITY_OVERRIDE_ROLES))
+	return user_may_override(OVERRIDE_SUITABILITY)
 
 
 def _catalogue_cache_key(company: str) -> str:
