@@ -153,6 +153,35 @@ class TestBedReservation(HealthcareTestSuite):
 			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"),
 		)
 
+	def test_bed_board_load_expires_due_reservations(self):
+		from healthcare.healthcare.api.bed_board import ALL_WARDS_KEY, get_bed_board
+
+		bed = create_beds("_Test Board Expire")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		reservation = create_submitted_reservation(bed.name, patient, add_to_date(now_datetime(), hours=2))
+		frappe.db.set_value(
+			"Bed Reservation", reservation.name, "expires_on", add_to_date(now_datetime(), minutes=-5)
+		)
+		self.assertEqual(
+			RESERVATION_ACTIVE, frappe.db.get_value("Bed Reservation", reservation.name, "status")
+		)
+		self.assertEqual(
+			RESERVED, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
+
+		board = get_bed_board(ALL_WARDS_KEY)
+		bed_row = next(row for row in board["beds"] if row["service_unit"] == bed.name)
+		self.assertIsNone(bed_row.get("reservation"))
+		self.assertEqual(
+			RESERVATION_EXPIRED, frappe.db.get_value("Bed Reservation", reservation.name, "status")
+		)
+		self.assertEqual(
+			"Ready for allocation",
+			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"),
+		)
+
 	def test_manual_release_clears_operational_when_patient_in_bed(self):
 		bed = create_beds("_Test Reserve Release Occupied")[0]
 		bed.operational_readiness = VACANT

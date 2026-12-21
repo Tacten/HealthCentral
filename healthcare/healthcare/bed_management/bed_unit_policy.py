@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -9,6 +10,7 @@ from frappe.utils import now_datetime
 from healthcare.healthcare.bed_management.operational_readiness import (
 	CLEANING,
 	MAINTENANCE,
+	bed_change_actor,
 	bed_has_active_assignment,
 	is_inpatient_bed,
 )
@@ -44,7 +46,7 @@ def bed_is_deactivated(service_unit: str) -> bool:
 
 
 def bed_has_live_reservation(service_unit: str) -> bool:
-	if not frappe.db.table_exists("tabBed Reservation"):
+	if not frappe.db.table_exists("Bed Reservation"):
 		return False
 	return bool(
 		frappe.db.exists(
@@ -132,6 +134,7 @@ def record_bed_attribute_history(
 			"attribute": fieldname,
 			"previous_value": old_value or "",
 			"new_value": new_value or "",
+			"changed_by": bed_change_actor(),
 			"changed_on": now_datetime(),
 		}
 	).insert(ignore_permissions=True)

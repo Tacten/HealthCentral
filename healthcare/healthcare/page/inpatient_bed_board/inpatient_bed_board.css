@@ -61,6 +61,34 @@
 	font-size: var(--text-xs);
 }
 
+.bed-board-pending {
+	padding: var(--padding-md) var(--padding-lg);
+	background: var(--card-bg);
+	border: 1px solid var(--border-color);
+	border-radius: var(--border-radius-md);
+}
+
+.bed-board-pending__title {
+	margin: 0 0 var(--padding-sm);
+	font-size: var(--text-md);
+	font-weight: 600;
+}
+
+.bed-board-pending__table-wrap {
+	overflow-x: auto;
+}
+
+.bed-board-pending__table {
+	margin: 0;
+	font-size: var(--text-sm);
+}
+
+.bed-board-pending__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--padding-xs);
+}
+
 .bed-board-summary {
 	display: flex;
 	flex-direction: column;

@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -103,7 +104,11 @@ def has_housekeeping_service_unit_permission(doc, ptype: str = "read", user: str
 			return True
 		if frappe.db.exists(
 			"Bed Maintenance Task",
-			{"service_unit": doc.name, "status": ["in", list(MAINTENANCE_ACTIVE_STATUSES)], "assigned_to": user},
+			{
+				"service_unit": doc.name,
+				"status": ["in", list(MAINTENANCE_ACTIVE_STATUSES)],
+				"assigned_to": user,
+			},
 		):
 			return True
 		if frappe.db.exists(

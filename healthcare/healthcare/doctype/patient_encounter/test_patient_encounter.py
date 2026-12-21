@@ -13,6 +13,7 @@ from healthcare.healthcare.doctype.patient_encounter.patient_encounter import (
 	get_medications_query,
 	get_permitted_patient,
 )
+from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestPatientEncounter(IntegrationTestCase):

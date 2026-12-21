@@ -154,6 +154,15 @@ class TestBedMaintenance(HealthcareTestSuite):
 		with self.assertRaises(frappe.ValidationError):
 			task.save()
 
+	def test_cannot_make_bed_allocatable_while_maintenance_active(self):
+		bed = create_beds("_Test Maint Ready Bypass")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		start_bed_maintenance(bed.name, "Electrical")
+		with self.assertRaises(frappe.ValidationError):
+			transition_operational_readiness(bed.name, READY, reason="Bypass RTS")
+		self.assertFalse(is_bed_in_open_allocatable_pool(bed.name))
+
 	def test_worker_cannot_reassign_assigned_task(self):
 		bed = create_beds("_Test Maint Reassign")[0]
 		task_name = start_bed_maintenance(bed.name, "HVAC work")

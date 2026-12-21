@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -401,6 +402,7 @@ def skip_cleaning_to_ready(service_unit: str, reason: str | None = None) -> None
 	if not frappe.db.get_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required"):
 		frappe.throw(_("Post-discharge cleaning is already disabled in Healthcare Settings."))
 
+	lock_inpatient_bed_for_housekeeping(service_unit)
 	active_names = frappe.get_all(
 		"Bed Housekeeping Task",
 		filters={"service_unit": service_unit, "status": ["in", list(HOUSEKEEPING_ACTIVE_STATUSES)]},
@@ -408,7 +410,6 @@ def skip_cleaning_to_ready(service_unit: str, reason: str | None = None) -> None
 	)
 	for name in active_names:
 		_load_housekeeping_task_for_update(name)
-	lock_inpatient_bed_for_housekeeping(service_unit)
 	_cancel_active_tasks(
 		service_unit,
 		reason=reason or _("Cleaning skipped by administrator."),

@@ -107,6 +107,14 @@ frappe.ui.form.on("Inpatient Record", {
 						__("Transfer"),
 					);
 				}
+				frm.add_custom_button(
+					__("Transfer History"),
+					function () {
+						healthcare.transfer_workflow.open_history(frm.doc.name);
+					},
+					__("View"),
+				);
+				healthcare.transfer_workflow.refresh_inpatient_record(frm);
 			} else if (frm.doc.status == "Admission Scheduled") {
 				frm.add_custom_button(__("Cancel Admission"), function () {
 					cancel_ip_order(frm);

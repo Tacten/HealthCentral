@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -291,6 +292,10 @@ def release_reservation_doc(reservation, *, status: str, reason: str | None, act
 
 
 def expire_due_bed_reservations() -> None:
+	"""Mark Active reservations past expires_on as Expired and release the bed when safe.
+
+	Scheduled on the `all` tick (~5 minutes) and when the inpatient bed board loads.
+	"""
 	due = frappe.get_all(
 		"Bed Reservation",
 		filters={

@@ -120,8 +120,24 @@ class InpatientRecord(Document):
 			frappe.throw(msg)
 
 	@frappe.whitelist()
-	def admit(self, service_unit, check_in, expected_discharge=None, currency=None, price_list=None):
-		admit_patient(self, service_unit, check_in, expected_discharge, currency, price_list)
+	def admit(
+		self,
+		service_unit,
+		check_in,
+		expected_discharge=None,
+		currency=None,
+		price_list=None,
+		suitability_override_reason=None,
+	):
+		admit_patient(
+			self,
+			service_unit,
+			check_in,
+			expected_discharge,
+			currency,
+			price_list,
+			suitability_override_reason=suitability_override_reason,
+		)
 		create_orders_from_treatment_counselling(self)
 
 	@frappe.whitelist()
@@ -129,11 +145,28 @@ class InpatientRecord(Document):
 		discharge_patient(self)
 
 	@frappe.whitelist()
-	def transfer(self, service_unit, check_in, leave_from=None, txred=0):
+	def transfer(self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None):
+		placement_action = None
+		if service_unit and not txred:
+			placement_action = (
+				"Transfer"
+				if any(
+					occ.transferred_for_procedure == 0 and occ.left == 0
+					for occ in (self.inpatient_occupancies or [])
+				)
+				else "Admit"
+			)
 		if leave_from:
 			patient_leave_service_unit(self, check_in, leave_from)
 		if service_unit:
-			transfer_patient(self, service_unit, check_in, txred)
+			transfer_patient(
+				self,
+				service_unit,
+				check_in,
+				txred,
+				suitability_override_reason=suitability_override_reason,
+				placement_action=placement_action,
+			)
 
 	@frappe.whitelist()
 	def add_service_unit_rent_to_billable_items(self):
@@ -487,9 +520,7 @@ def check_out_inpatient(inpatient_record, *, apply_post_discharge_readiness: boo
 			continue
 		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
 		if apply_post_discharge_readiness:
-			set_operational_readiness_after_discharge(
-				service_unit, inpatient_record=inpatient_record.name
-			)
+			set_operational_readiness_after_discharge(service_unit, inpatient_record=inpatient_record.name)
 
 
 def discharge_patient(inpatient_record):
@@ -644,7 +675,13 @@ def get_unbilled_inpatient_docs(doc, inpatient_record):
 
 
 def admit_patient(
-	inpatient_record, service_unit, check_in, expected_discharge=None, currency=None, price_list=None
+	inpatient_record,
+	service_unit,
+	check_in,
+	expected_discharge=None,
+	currency=None,
+	price_list=None,
+	suitability_override_reason=None,
 ):
 	validate_nursing_tasks(inpatient_record)
 
@@ -655,7 +692,12 @@ def admit_patient(
 	inpatient_record.price_list = price_list
 
 	inpatient_record.set("inpatient_occupancies", [])
-	transfer_patient(inpatient_record, service_unit, check_in)
+	transfer_patient(
+		inpatient_record,
+		service_unit,
+		check_in,
+		suitability_override_reason=suitability_override_reason,
+	)
 
 	frappe.db.set_value(
 		"Patient",
@@ -664,7 +706,14 @@ def admit_patient(
 	)
 
 
-def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
+def transfer_patient(
+	inpatient_record,
+	service_unit,
+	check_in,
+	txred=0,
+	suitability_override_reason=None,
+	placement_action: str | None = None,
+):
 	from healthcare.healthcare.bed_management.procedure_hold import (
 		apply_held_for_return_on_home_beds,
 		complete_procedure_reassignment,
@@ -677,7 +726,9 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 	)
 
 	home_beds = open_home_bed_service_units(inpatient_record)
-	procedure_context = bool(open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record))
+	procedure_context = bool(
+		open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record)
+	)
 	held_homes_to_release: list[str] = []
 	units_to_vacate_after_save: list[str] = []
 
@@ -697,6 +748,26 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 		for inpat_occup in inpatient_record.inpatient_occupancies
 	):
 		return
+
+	placement_findings = []
+	if not txred:
+		if placement_action is None:
+			placement_action = (
+				"Transfer"
+				if any(
+					occ.transferred_for_procedure == 0 and occ.left == 0
+					for occ in (inpatient_record.inpatient_occupancies or [])
+				)
+				else "Admit"
+			)
+		from healthcare.healthcare.bed_management.bed_suitability import enforce_bed_suitability
+
+		placement_findings = enforce_bed_suitability(
+			inpatient_record,
+			service_unit,
+			action=placement_action,
+			suitability_override_reason=suitability_override_reason,
+		)
 
 	assert_service_unit_allocatable_for_admission(service_unit, patient=inpatient_record.patient)
 
@@ -731,6 +802,17 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0):
 
 	frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Occupied")
 
+	if not txred and placement_findings:
+		from healthcare.healthcare.bed_management.bed_suitability import record_bed_allocation_audit
+
+		record_bed_allocation_audit(
+			inpatient_record,
+			service_unit,
+			action=placement_action,
+			findings=placement_findings,
+			suitability_override_reason=suitability_override_reason,
+		)
+
 
 def patient_leave_service_unit(inpatient_record, check_out, leave_from):
 	if inpatient_record.inpatient_occupancies:
@@ -763,12 +845,7 @@ def query_allocatable_service_units_for_admission(
 		return []
 
 	hsu = frappe.qb.DocType("Healthcare Service Unit")
-	query = (
-		frappe.qb.from_(hsu)
-		.select(hsu.name)
-		.where(hsu.is_group == 0)
-		.where(hsu.inpatient_occupancy == 1)
-	)
+	query = frappe.qb.from_(hsu).select(hsu.name).where(hsu.is_group == 0).where(hsu.inpatient_occupancy == 1)
 
 	if filters.get("company"):
 		query = query.where(hsu.company == filters["company"])
@@ -779,11 +856,7 @@ def query_allocatable_service_units_for_admission(
 		query = query.where(hsu.name.like(f"%{txt}%"))
 
 	candidates = [row[0] for row in query.run()]
-	matches = [
-		name
-		for name in candidates
-		if is_bed_in_open_allocatable_pool(name, patient=patient)
-	]
+	matches = [name for name in candidates if is_bed_in_open_allocatable_pool(name, patient=patient)]
 	matches.sort()
 	return [[name] for name in matches[start : start + page_len]]
 

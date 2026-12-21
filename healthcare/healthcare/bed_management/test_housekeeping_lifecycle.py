@@ -6,6 +6,7 @@ import frappe
 from frappe.utils import add_to_date, now_datetime
 
 from healthcare.healthcare.bed_management import housekeeping_task as hk_task_module
+from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 from healthcare.healthcare.bed_management.housekeeping_task import (
 	HOUSEKEEPING_ROLE,
 	amend_cancelled_housekeeping_task,
@@ -17,7 +18,6 @@ from healthcare.healthcare.bed_management.housekeeping_task import (
 	start_housekeeping_cleaning,
 	verify_housekeeping_task,
 )
-from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 from healthcare.healthcare.bed_management.operational_readiness import (
 	CLEANING,
 	READY,
@@ -45,11 +45,13 @@ def _ensure_user_without_housekeeping_role(email: str) -> str:
 		frappe.db.delete("Has Role", {"parent": email, "role": "Housekeeping User"})
 	return email
 
+
 HOUSEKEEPER = "housekeeper@marleyhealth.io"
 
 
 class TestHousekeepingLifecycle(HealthcareTestSuite):
 	_patient_sequence = 0
+
 	def setUp(self):
 		super().setUp()
 		self._ensure_housekeeper()
@@ -82,8 +84,7 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 	def _housekeeping_test_patient(self) -> str:
 		TestHousekeepingLifecycle._patient_sequence += 1
 		first_name = (
-			f"_Test HK Patient {TestHousekeepingLifecycle._patient_sequence}-"
-			f"{frappe.generate_hash(length=6)}"
+			f"_Test HK Patient {TestHousekeepingLifecycle._patient_sequence}-{frappe.generate_hash(length=6)}"
 		)
 		patient = frappe.get_doc(
 			{

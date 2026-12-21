@@ -127,6 +127,13 @@ def is_inpatient_bed(service_unit: str) -> bool:
 	return bool(frappe.db.get_value("Healthcare Service Unit", service_unit, "inpatient_occupancy"))
 
 
+def bed_change_actor() -> str:
+	user = frappe.session.user
+	if user and frappe.db.exists("User", user):
+		return user
+	return "Administrator"
+
+
 def get_allocatable_operational_states() -> frozenset[str]:
 	if frappe.db.get_single_value("Healthcare Settings", "bed_restrict_allocatable_to_vacant"):
 		return frozenset({VACANT})
@@ -337,7 +344,7 @@ def record_status_history(
 			"from_state": from_state,
 			"to_state": to_state,
 			"reason": reason,
-			"changed_by": frappe.session.user,
+			"changed_by": bed_change_actor(),
 			"changed_on": now_datetime(),
 		}
 	).insert(ignore_permissions=True)

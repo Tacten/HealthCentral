@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -501,3 +502,172 @@ def record_transfer_history(
 			"transfer_request": transfer_request,
 		}
 	).insert(ignore_permissions=True)
+
+
+PENDING_TRANSFER_STATUSES = (STATUS_PENDING_APPROVAL, STATUS_PENDING_ARRIVAL)
+
+
+def transfer_request_ui_actions(request) -> dict[str, bool]:
+	"""Which workflow buttons the current user may use on this open request."""
+	name = request.name if hasattr(request, "name") else request.get("name")
+	status = request.status if hasattr(request, "status") else request.get("status")
+	to_bed = (
+		request.to_service_unit if hasattr(request, "to_service_unit") else request.get("to_service_unit")
+	)
+	patient = request.patient if hasattr(request, "patient") else request.get("patient")
+
+	actions = {
+		"can_approve": False,
+		"can_reject": False,
+		"can_confirm_arrival": False,
+		"can_cancel": False,
+	}
+	if not frappe.has_permission("Inpatient Transfer Request", "write", name, throw=False):
+		return actions
+
+	if status == STATUS_PENDING_APPROVAL:
+		if user_may_act_on_destination(to_bed, patient):
+			actions["can_approve"] = True
+			actions["can_reject"] = True
+	elif status == STATUS_PENDING_ARRIVAL:
+		if user_may_act_on_destination(to_bed, patient):
+			actions["can_confirm_arrival"] = True
+
+	if not hasattr(request, "requested_by"):
+		request = frappe.get_doc("Inpatient Transfer Request", name)
+	if _user_may_cancel_pending_transfer(request):
+		actions["can_cancel"] = True
+
+	return actions
+
+
+def _transfer_request_ward_visibility(
+	request,
+	*,
+	ward_filter: str,
+	all_wards_key: str,
+	selectable_ward_names: set[str],
+) -> bool:
+	dest_ward = request.destination_ward or resolve_board_ward(request.to_service_unit)
+	source_ward = resolve_board_ward(request.from_service_unit)
+	from healthcare.healthcare.api.bed_board import user_may_pick_any_ward
+
+	if ward_filter and ward_filter != all_wards_key:
+		if dest_ward != ward_filter and source_ward != ward_filter:
+			return False
+		if not user_may_pick_any_ward():
+			scope = WardScope()
+			if scope.restricted() and not scope.may_view_ward(ward_filter):
+				return False
+		return True
+
+	if user_may_pick_any_ward() or not WardScope().restricted():
+		return True
+	return bool(
+		(dest_ward and dest_ward in selectable_ward_names)
+		or (source_ward and source_ward in selectable_ward_names)
+	)
+
+
+def _transfer_request_patient_display(patient: str) -> dict:
+	scope = WardScope()
+	if scope.allows(patient) and frappe.has_permission("Patient", "read", patient, throw=False):
+		return {
+			"phi_visible": True,
+			"patient": patient,
+			"patient_name": frappe.db.get_value("Patient", patient, "patient_name"),
+		}
+	return {"phi_visible": False}
+
+
+def serialize_transfer_request_for_ui(request) -> dict:
+	from_bed = request.from_service_unit
+	to_bed = request.to_service_unit
+	dest_ward = request.destination_ward or resolve_board_ward(to_bed)
+	source_ward = resolve_board_ward(from_bed)
+	patient_payload = _transfer_request_patient_display(request.patient)
+	actions = transfer_request_ui_actions(request)
+	return {
+		"name": request.name,
+		"status": request.status,
+		"inpatient_record": request.inpatient_record,
+		"from_service_unit": from_bed,
+		"to_service_unit": to_bed,
+		"from_ward": source_ward,
+		"destination_ward": dest_ward,
+		"requested_on": request.requested_on,
+		"planned_check_in": request.planned_check_in,
+		"transfer_reason": request.transfer_reason,
+		**patient_payload,
+		**actions,
+	}
+
+
+def build_pending_transfer_worklist(ward: str) -> list[dict]:
+	from healthcare.healthcare.api.bed_board import (
+		ALL_WARDS_KEY,
+		_assert_board_access,
+		selectable_wards,
+	)
+
+	_assert_board_access()
+	if not ward:
+		frappe.throw(_("Choose a ward or view all inpatient beds."))
+
+	selectable = {row["name"] for row in selectable_wards()}
+	if ward != ALL_WARDS_KEY and ward not in selectable:
+		WardScope().assert_may_view_ward(ward)
+
+	requests = frappe.get_all(
+		"Inpatient Transfer Request",
+		filters={"status": ["in", list(PENDING_TRANSFER_STATUSES)]},
+		fields=[
+			"name",
+			"status",
+			"inpatient_record",
+			"patient",
+			"from_service_unit",
+			"to_service_unit",
+			"destination_ward",
+			"requested_on",
+			"planned_check_in",
+			"transfer_reason",
+			"requested_by",
+		],
+		order_by="requested_on asc",
+	)
+
+	rows: list[dict] = []
+	for row in requests:
+		if not frappe.has_permission("Inpatient Transfer Request", "read", row.name, throw=False):
+			continue
+		if not _transfer_request_ward_visibility(
+			row,
+			ward_filter=ward,
+			all_wards_key=ALL_WARDS_KEY,
+			selectable_ward_names=selectable,
+		):
+			continue
+		rows.append(serialize_transfer_request_for_ui(frappe.get_doc("Inpatient Transfer Request", row.name)))
+	return rows
+
+
+@frappe.whitelist()
+def get_patient_pending_transfer(inpatient_record: str) -> dict | None:
+	frappe.has_permission("Inpatient Record", "read", inpatient_record, throw=True)
+	pending = frappe.get_all(
+		"Inpatient Transfer Request",
+		filters={
+			"inpatient_record": inpatient_record,
+			"status": ["in", list(PENDING_TRANSFER_STATUSES)],
+		},
+		fields=["name"],
+		order_by="creation desc",
+		limit=1,
+	)
+	if not pending:
+		return None
+	name = pending[0].name
+	if not frappe.has_permission("Inpatient Transfer Request", "read", name, throw=False):
+		return None
+	return serialize_transfer_request_for_ui(frappe.get_doc("Inpatient Transfer Request", name))
