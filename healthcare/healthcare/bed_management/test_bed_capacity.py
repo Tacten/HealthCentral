@@ -189,14 +189,30 @@ class TestBedCapacity(HealthcareTestSuite):
 		ip_record = create_inpatient(patient)
 		ip_record.status = "Admission Scheduled"
 		arrival = add_to_date(getdate(), days=1)
-		ip_record.scheduled_date = arrival
+		far_schedule = add_to_date(getdate(), days=30)
+		ip_record.scheduled_date = far_schedule
 		ip_record.admission_ordered_for = arrival
 		ip_record.admission_service_unit_type = "_Test Service Unit Type - Occupancy"
-		ip_record.expected_discharge = add_to_date(arrival, days=5)
+		ip_record.expected_discharge = add_to_date(far_schedule, days=5)
 		ip_record.discharge_ordered_date = ip_record.expected_discharge
 		ip_record.save(ignore_permissions=True)
 		horizon = add_to_date(getdate(), days=7)
 		self.assertEqual(1, _pending_admissions_count(None, getdate(horizon), beds))
+
+	def test_pending_admissions_ignore_scheduled_date_outside_horizon(self):
+		beds = [create_beds("_Test Cap Adm Sched Far")[0].name]
+		patient = frappe.get_list("Patient", pluck="name")[1]
+		ip_record = create_inpatient(patient)
+		ip_record.status = "Admission Scheduled"
+		far_schedule = add_to_date(getdate(), days=30)
+		ip_record.scheduled_date = far_schedule
+		ip_record.admission_ordered_for = None
+		ip_record.admission_service_unit_type = "_Test Service Unit Type - Occupancy"
+		ip_record.expected_discharge = add_to_date(far_schedule, days=5)
+		ip_record.discharge_ordered_date = ip_record.expected_discharge
+		ip_record.save(ignore_permissions=True)
+		horizon = add_to_date(getdate(), days=7)
+		self.assertEqual(0, _pending_admissions_count(None, getdate(horizon), beds))
 
 	def test_healthcare_settings_save_when_thresholds_unset(self):
 		settings = frappe.get_single("Healthcare Settings")
