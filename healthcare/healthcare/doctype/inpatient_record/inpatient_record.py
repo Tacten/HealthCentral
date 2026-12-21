@@ -148,6 +148,16 @@ class InpatientRecord(Document):
 	def transfer(
 		self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None
 	):
+		placement_action = None
+		if service_unit and not txred:
+			placement_action = (
+				"Transfer"
+				if any(
+					occ.transferred_for_procedure == 0 and occ.left == 0
+					for occ in (self.inpatient_occupancies or [])
+				)
+				else "Admit"
+			)
 		if leave_from:
 			patient_leave_service_unit(self, check_in, leave_from)
 		if service_unit:
@@ -157,6 +167,7 @@ class InpatientRecord(Document):
 				check_in,
 				txred,
 				suitability_override_reason=suitability_override_reason,
+				placement_action=placement_action,
 			)
 
 	@frappe.whitelist()
@@ -699,7 +710,14 @@ def admit_patient(
 	)
 
 
-def transfer_patient(inpatient_record, service_unit, check_in, txred=0, suitability_override_reason=None):
+def transfer_patient(
+	inpatient_record,
+	service_unit,
+	check_in,
+	txred=0,
+	suitability_override_reason=None,
+	placement_action: str | None = None,
+):
 	from healthcare.healthcare.bed_management.procedure_hold import (
 		apply_held_for_return_on_home_beds,
 		complete_procedure_reassignment,
@@ -734,16 +752,16 @@ def transfer_patient(inpatient_record, service_unit, check_in, txred=0, suitabil
 		return
 
 	placement_findings = []
-	placement_action = "Admit"
 	if not txred:
-		placement_action = (
-			"Transfer"
-			if any(
-				occ.transferred_for_procedure == 0 and occ.left == 0
-				for occ in (inpatient_record.inpatient_occupancies or [])
+		if placement_action is None:
+			placement_action = (
+				"Transfer"
+				if any(
+					occ.transferred_for_procedure == 0 and occ.left == 0
+					for occ in (inpatient_record.inpatient_occupancies or [])
+				)
+				else "Admit"
 			)
-			else "Admit"
-		)
 		from healthcare.healthcare.bed_management.bed_suitability import enforce_bed_suitability
 
 		placement_findings = enforce_bed_suitability(

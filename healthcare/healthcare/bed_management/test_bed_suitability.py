@@ -168,6 +168,38 @@ class TestBedSuitability(HealthcareTestSuite):
 		)
 		self.assertTrue(audits[-1])
 
+	def test_transfer_via_desk_api_labels_audit_as_transfer(self):
+		beds = create_beds("_Test Care Desk Transfer", count=2)
+		source, dest = beds[0], beds[1]
+		source.bed_category = "General"
+		source.save(ignore_permissions=True)
+		dest.bed_category = "ICU"
+		dest.save(ignore_permissions=True)
+
+		general_type = source.service_unit_type
+		frappe.db.set_value("Healthcare Service Unit Type", general_type, "expected_bed_category", "General")
+
+		ip_record = create_inpatient(_patient_for_admission())
+		ip_record.admission_service_unit_type = general_type
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, source.name, frappe.utils.now_datetime())
+		ip_record.reload()
+
+		frappe.set_user("Administrator")
+		ip_record.transfer(
+			dest.name,
+			frappe.utils.now_datetime(),
+			leave_from=source.name,
+			suitability_override_reason="ICU bed clinically indicated",
+		)
+		audit_actions = frappe.get_all(
+			"Bed Allocation Audit",
+			filters={"inpatient_record": ip_record.name, "service_unit": dest.name},
+			pluck="action",
+		)
+		self.assertIn("Transfer", audit_actions)
+
 	def test_evaluate_returns_gender_finding(self):
 		bed = create_beds("_Test Eval Gender")[0]
 		bed.gender_suitability = "Male"
