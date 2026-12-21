@@ -1542,11 +1542,12 @@ def before_tests():
 	current_year = frappe.utils.now_datetime().year
 
 	if not frappe.get_list("Company"):
+		# Match ERPNext test company fixtures so BootStrapTestData can insert the rest.
 		setup_complete(
 			{
 				"currency": "INR",
 				"full_name": "Test User",
-				"company_name": "Frappe Care LLC",
+				"company_name": "Wind Power LLC",
 				"timezone": "America/New_York",
 				"company_abbr": "WP",
 				"industry": "Healthcare",
