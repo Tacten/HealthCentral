@@ -70,6 +70,12 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 	return barriers
 
 
+def _barrier_html_line(barrier: DischargeBarrier) -> str:
+	title = frappe.utils.escape_html(barrier.title)
+	message = frappe.utils.escape_html(barrier.message)
+	return f"<li><strong>{title}</strong>: {message}</li>"
+
+
 def enforce_discharge_barriers(inpatient_record, *, override_reason: str | None = None) -> None:
 	barriers = collect_discharge_barriers(inpatient_record)
 	if not barriers:
