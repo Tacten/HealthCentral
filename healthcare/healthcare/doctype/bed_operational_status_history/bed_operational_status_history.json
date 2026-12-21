@@ -42,6 +42,7 @@
    "fieldname": "reason",
    "fieldtype": "Small Text",
    "label": "Reason",
+   "permlevel": 1,
    "read_only": 1
   },
   {
@@ -49,7 +50,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "user",
    "fieldname": "changed_by",
    "fieldtype": "Link",
    "label": "Changed By",
@@ -86,13 +86,9 @@
    "write": 0
   },
   {
-   "email": 1,
-   "export": 1,
-   "print": 1,
+   "permlevel": 1,
    "read": 1,
-   "report": 1,
-   "role": "Nursing User",
-   "share": 1
+   "role": "Healthcare Administrator"
   }
  ],
  "sort_field": "modified",

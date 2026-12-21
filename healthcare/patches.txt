@@ -1,4 +1,5 @@
 [pre_model_sync]
+healthcare.patches.v16_0.stash_bed_suitability_legacy_hard_blocks
 healthcare.patches.v0_0.setup_abdm_custom_fields
 healthcare.patches.v0_0.set_medical_code_from_field_to_codification_table
 healthcare.patches.v15_0.check_version_compatibility_with_frappe
@@ -39,3 +40,10 @@ healthcare.patches.v16_0.setup_observation_reference_types
 healthcare.patches.v16_0.backfill_observation_result_flag
 healthcare.patches.v16_0.restore_patient_encounter_insurance
 healthcare.patches.v16_0.init_bed_operational_readiness
+healthcare.patches.v16_0.add_inpatient_billing_cutoff_to_sales_invoice_item
+healthcare.patches.v16_0.add_housekeeping_user_role
+healthcare.patches.v16_0.add_maintenance_user_role
+healthcare.patches.v16_0.init_bed_event_notification_settings
+healthcare.patches.v16_0.migrate_bed_suitability_rules_catalogue
+healthcare.patches.v16_0.setup_bed_management_admin_role
+healthcare.patches.v16_0.set_bed_capacity_threshold_defaults

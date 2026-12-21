@@ -162,9 +162,11 @@ class WardScope:
 		return bool(self.assigned_units())
 
 	def assigned_units(self):
-		from frappe.core.doctype.user_permission.user_permission import get_permitted_documents
-
-		return get_permitted_documents("Healthcare Service Unit")
+		return frappe.get_all(
+			"User Permission",
+			filters={"user": self.user, "allow": "Healthcare Service Unit"},
+			pluck="for_value",
+		)
 
 	def units(self):
 		"""The assigned units and everything beneath them, so a ward covers its beds."""
@@ -211,6 +213,29 @@ class WardScope:
 		if not frappe.get_meta(reference_doctype).has_field("service_unit"):
 			return None
 		return frappe.db.get_value(reference_doctype, reference_name, "service_unit")
+
+	def may_view_ward(self, ward: str) -> bool:
+		if not ward:
+			return False
+		if not self.restricted():
+			return True
+		from healthcare.healthcare.api.bed_board import resolve_board_ward
+
+		units = self.units()
+		if ward in units:
+			return True
+		resolved = resolve_board_ward(ward)
+		if resolved and resolved in units:
+			return True
+		for unit in units:
+			if resolve_board_ward(unit) == ward:
+				return True
+		return False
+
+	def assert_may_view_ward(self, ward: str) -> None:
+		if self.may_view_ward(ward):
+			return
+		frappe.throw(_("You do not have access to this ward."), frappe.PermissionError)
 
 	def patients(self):
 		"""Everyone in the assigned units now, for narrowing a search."""

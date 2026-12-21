@@ -6,6 +6,7 @@ exclude: |
     healthcare/public/dist/.*|
     healthcare/public/frontend/assets/.*|
     cypress/.*|
+    graphify-out/.*|
     healthcare/__init__.py|
     healthcare/after_migrate.py|
     healthcare/config/__init__.py|
@@ -645,6 +646,8 @@ repos:
         files: "healthcare.*"
         exclude: ".*json$|.*txt$|.*csv|.*md"
       - id: check-yaml
+      - id: no-commit-to-branch
+        args: ['--branch', 'develop']
       - id: check-merge-conflict
       - id: check-ast
       - id: check-json
