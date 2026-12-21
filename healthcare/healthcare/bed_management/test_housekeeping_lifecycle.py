@@ -169,6 +169,16 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		task.save()
 		self.assertEqual("Assigned", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
 
+	def test_form_assignment_rejects_non_housekeeping_assignee(self):
+		bed = create_beds("_Test HK Form Bad Assignee")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.assigned_to = "Administrator"
+		with self.assertRaises(frappe.ValidationError):
+			task.save()
+
 	def test_nursing_cannot_assign_non_housekeeping_user(self):
 		bed = create_beds("_Test HK Bad Assignee")[0]
 		bed.operational_readiness = READY
