@@ -162,9 +162,11 @@ class WardScope:
 		return bool(self.assigned_units())
 
 	def assigned_units(self):
-		from frappe.core.doctype.user_permission.user_permission import get_permitted_documents
-
-		return get_permitted_documents("Healthcare Service Unit")
+		return frappe.get_all(
+			"User Permission",
+			filters={"user": self.user, "allow": "Healthcare Service Unit"},
+			pluck="for_value",
+		)
 
 	def units(self):
 		"""The assigned units and everything beneath them, so a ward covers its beds."""
@@ -219,7 +221,13 @@ class WardScope:
 			return True
 		from healthcare.healthcare.api.bed_board import resolve_board_ward
 
-		for unit in self.assigned_units():
+		units = self.units()
+		if ward in units:
+			return True
+		resolved = resolve_board_ward(ward)
+		if resolved and resolved in units:
+			return True
+		for unit in units:
 			if resolve_board_ward(unit) == ward:
 				return True
 		return False
