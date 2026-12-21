@@ -326,6 +326,15 @@ def expire_due_bed_reservations() -> None:
 			reason=_("Auto-released after grace period."),
 			action="Expire",
 		)
+		from healthcare.healthcare.bed_management.bed_event_notifications import (
+			EVENT_RESERVATION_EXPIRED,
+			deliver_bed_event,
+		)
+
+		deliver_bed_event(
+			EVENT_RESERVATION_EXPIRED,
+			{"service_unit": reservation.service_unit, "patient": reservation.patient},
+		)
 
 
 def complete_reservations_for_admission(patient: str, service_unit: str) -> None:

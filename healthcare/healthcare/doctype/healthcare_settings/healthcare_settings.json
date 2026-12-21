@@ -41,6 +41,9 @@
   "bed_post_discharge_cleaning_required",
   "bed_housekeeping_due_hours",
   "require_transport_arrival_confirmation",
+  "column_break_bed_notif",
+  "bed_event_notifications_section",
+  "bed_event_notification_settings",
   "column_break_bed_mgmt",
   "allow_discharge_despite_unbilled_services",
   "allow_discharge_despite_pending_healthcare_services",
@@ -409,6 +412,21 @@
    "fieldname": "require_transport_arrival_confirmation",
    "fieldtype": "Check",
    "label": "Require Transport Arrival Confirmation"
+  },
+  {
+   "fieldname": "column_break_bed_notif",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "bed_event_notifications_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Event Notifications"
+  },
+  {
+   "fieldname": "bed_event_notification_settings",
+   "fieldtype": "Table",
+   "label": "Bed Event Notifications",
+   "options": "Bed Event Notification Setting"
   },
   {
    "fieldname": "column_break_bed_mgmt",
