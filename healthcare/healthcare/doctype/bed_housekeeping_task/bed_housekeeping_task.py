@@ -7,6 +7,7 @@ from frappe.model.document import Document
 from frappe.utils import now_datetime
 
 from healthcare.healthcare.bed_management.housekeeping_task import (
+	assert_housekeeping_assignee,
 	assert_housekeeping_transition,
 	refresh_task_overdue,
 	task_due_by,
@@ -60,9 +61,12 @@ class BedHousekeepingTask(Document):
 			elif not may_assign:
 				frappe.throw(_("You cannot assign housekeeping tasks."), frappe.PermissionError)
 
-			if self.assigned_to and self.status == "Open":
-				self.status = "Assigned"
-				self.assigned_on = self.assigned_on or now_datetime()
+		if self.assigned_to and not frappe.flags.in_import:
+			assert_housekeeping_assignee(self.assigned_to)
+
+		if self.assigned_to and self.status == "Open" and not frappe.flags.in_import:
+			self.status = "Assigned"
+			self.assigned_on = self.assigned_on or now_datetime()
 
 		assert_housekeeping_transition(previous.status if previous else None, self.status)
 
