@@ -2,7 +2,7 @@
 
 from frappe import _
 
-from healthcare.healthcare.bed_management.bed_kpi import METRIC_DEFINITIONS, compute_bed_occupancy_rate
+from healthcare.healthcare.bed_management.bed_kpi import compute_bed_occupancy_rate, metric_text_for_report
 from healthcare.healthcare.bed_management.ward_report_scope import get_report_bed_names
 
 
@@ -13,7 +13,7 @@ def execute(filters=None):
 		ward=filters.get("ward"),
 	)
 	summary = compute_bed_occupancy_rate(beds)
-	definition = METRIC_DEFINITIONS["bed_occupancy_rate"]
+	text = metric_text_for_report("bed_occupancy_rate")
 
 	columns = get_columns()
 	data = [
@@ -21,11 +21,11 @@ def execute(filters=None):
 			"bed_occupancy_rate": summary["bed_occupancy_rate"],
 			"occupied_beds": summary["occupied_beds"],
 			"total_beds": summary["total_beds"],
-			"population": definition.population,
-			"numerator": definition.numerator,
-			"denominator": definition.denominator,
-			"period": definition.period,
-			"exclusions": definition.exclusions,
+			"population": text["population"],
+			"numerator": text["numerator"],
+			"denominator": text["denominator"],
+			"period": text["period"],
+			"exclusions": text["exclusions"],
 		}
 	]
 	return columns, data

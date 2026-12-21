@@ -22,7 +22,8 @@ class TestWardReportScope(HealthcareTestSuite):
 		ward_bed = get_healthcare_service_unit()
 		add_user_permission("Healthcare Service Unit", WARD, NURSE, ignore_permissions=True)
 		frappe.clear_cache(user=NURSE)
-		names = get_report_bed_names(user=NURSE)
+		frappe.set_user(NURSE)
+		names = get_report_bed_names()
 		frappe.set_user("Administrator")
 		frappe.db.delete("User Permission", {"user": NURSE})
 		self.assertIn(ward_bed, names)
@@ -32,7 +33,15 @@ class TestWardReportScope(HealthcareTestSuite):
 		out_bed = create_beds("_Test Report Scope Out")[0].name
 		add_user_permission("Healthcare Service Unit", OTHER_WARD, NURSE, ignore_permissions=True)
 		frappe.clear_cache(user=NURSE)
-		names = get_report_bed_names(user=NURSE)
+		frappe.set_user(NURSE)
+		names = get_report_bed_names()
 		frappe.set_user("Administrator")
 		frappe.db.delete("User Permission", {"user": NURSE})
 		self.assertNotIn(out_bed, names)
+
+	def test_deactivated_bed_excluded_from_report_population(self):
+		bed = create_beds("_Test Report Scope Deactivated")[0]
+		bed.bed_unit_deactivated = 1
+		bed.save(ignore_permissions=True)
+		names = get_report_bed_names(user="Administrator")
+		self.assertNotIn(bed.name, names)

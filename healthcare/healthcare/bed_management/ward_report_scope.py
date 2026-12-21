@@ -76,6 +76,15 @@ def bed_is_in_scope(service_unit: str, allowed_units: set[str]) -> bool:
 	return bool(ward and ward in allowed_units)
 
 
+def active_inpatient_bed_filters(*, company: str | None = None) -> dict:
+	filters: dict = {"inpatient_occupancy": 1, "is_group": 0}
+	if company:
+		filters["company"] = company
+	if frappe.get_meta("Healthcare Service Unit").has_field("bed_unit_deactivated"):
+		filters["bed_unit_deactivated"] = 0
+	return filters
+
+
 def get_report_bed_names(
 	*,
 	user: str | None = None,
@@ -84,21 +93,23 @@ def get_report_bed_names(
 ) -> list[str]:
 	"""Inpatient bed population for reports (excludes groups and deactivated beds)."""
 	user = user or frappe.session.user
-	filters: dict = {"inpatient_occupancy": 1, "is_group": 0}
-	if company:
-		filters["company"] = company
-	if frappe.get_meta("Healthcare Service Unit").has_field("bed_deactivated"):
-		filters["bed_deactivated"] = 0
+	previous_user = frappe.session.user
+	if user != previous_user:
+		frappe.set_user(user)
+	try:
+		filters = active_inpatient_bed_filters(company=company)
+		beds = frappe.get_all("Healthcare Service Unit", filters=filters, pluck="name")
+		if ward:
+			allowed = beds_in_ward_subtree(ward)
+			beds = [name for name in beds if name in allowed]
 
-	beds = frappe.get_all("Healthcare Service Unit", filters=filters, pluck="name")
-	if ward:
-		allowed = beds_in_ward_subtree(ward)
-		beds = [name for name in beds if name in allowed]
+		if nursing_ward_report_scope_applies(user):
+			allowed = set(WardScope(user).units())
+			if not allowed:
+				return []
+			beds = [name for name in beds if bed_is_in_scope(name, allowed)]
 
-	if nursing_ward_report_scope_applies(user):
-		allowed = set(WardScope(user).units())
-		if not allowed:
-			return []
-		beds = [name for name in beds if bed_is_in_scope(name, allowed)]
-
-	return beds
+		return beds
+	finally:
+		if user != previous_user:
+			frappe.set_user(previous_user)

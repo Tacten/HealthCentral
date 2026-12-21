@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 import frappe
+from frappe import _
 from frappe.utils import flt, get_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.bed_management.operational_readiness import (
@@ -99,6 +100,18 @@ METRIC_DEFINITIONS: dict[str, MetricDefinition] = {
 }
 
 
+def metric_text_for_report(key: str) -> dict[str, str]:
+	definition = METRIC_DEFINITIONS[key]
+	return {
+		"label": _(definition.label),
+		"population": _(definition.population),
+		"numerator": _(definition.numerator),
+		"denominator": _(definition.denominator),
+		"period": _(definition.period),
+		"exclusions": _(definition.exclusions),
+	}
+
+
 def physically_occupied_bed_names(bed_names: list[str]) -> set[str]:
 	if not bed_names:
 		return set()
@@ -177,19 +190,22 @@ def _interval_durations_hours(
 			from_state = row.from_state or ""
 			if to_state in state_set and open_start is None:
 				open_start = changed
-			if from_state in state_set and to_state in exit_states and open_start is not None:
-				exit_at = changed
-				if complete_by_field == "exit":
-					if from_date and exit_at < from_date:
-						open_start = None
-						continue
-					if to_date and exit_at > to_date:
-						open_start = None
-						continue
-				seconds = time_diff_in_seconds(exit_at, open_start)
-				if seconds > 0:
-					durations.append(seconds / 3600.0)
-				open_start = None
+			if from_state in state_set:
+				if to_state in exit_states and open_start is not None:
+					exit_at = changed
+					if complete_by_field == "exit":
+						if from_date and exit_at < from_date:
+							open_start = None
+							continue
+						if to_date and exit_at > to_date:
+							open_start = None
+							continue
+					seconds = time_diff_in_seconds(exit_at, open_start)
+					if seconds > 0:
+						durations.append(seconds / 3600.0)
+					open_start = None
+				elif to_state not in state_set:
+					open_start = None
 	return durations
 
 
@@ -251,6 +267,16 @@ def compute_reservation_durations_hours(
 	)
 
 
+def _operational_state_at(history_rows: list, moment: datetime, *, default: str = VACANT) -> str:
+	state = default
+	for row in history_rows:
+		changed = get_datetime(row.changed_on)
+		if changed > moment:
+			break
+		state = row.to_state or state
+	return state
+
+
 def compute_turnaround_durations_hours(
 	bed_names: list[str], from_date: datetime | None, to_date: datetime | None
 ) -> list[float]:
@@ -263,32 +289,49 @@ def compute_turnaround_durations_hours(
 			"left": 1,
 			"check_out": ["is", "set"],
 		},
-		fields=["service_unit", "check_out"],
+		fields=["service_unit", "check_in", "check_out"],
+		order_by="service_unit asc, check_out asc",
 	)
-	history_by_bed = {}
+	occupancies_by_bed: dict[str, list] = {}
+	for occ in occupancies:
+		occupancies_by_bed.setdefault(occ.service_unit, []).append(occ)
+
+	history_by_bed: dict[str, list] = {}
 	for row in _history_for_beds(bed_names, None, None):
 		history_by_bed.setdefault(row.service_unit, []).append(row)
 
 	durations: list[float] = []
-	for occ in occupancies:
-		checkout = get_datetime(occ.check_out)
-		if from_date and checkout < from_date:
-			continue
-		if to_date and checkout > to_date:
-			continue
-		ready_at = None
-		for row in history_by_bed.get(occ.service_unit, []):
-			changed = get_datetime(row.changed_on)
-			if changed < checkout:
+	for bed, stays in occupancies_by_bed.items():
+		history = history_by_bed.get(bed, [])
+		for index, occ in enumerate(stays):
+			checkout = get_datetime(occ.check_out)
+			if from_date and checkout < from_date:
 				continue
-			if (row.to_state or "") in ALLOCATABLE_READY_STATES:
-				ready_at = changed
-				break
-		if not ready_at:
-			continue
-		seconds = time_diff_in_seconds(ready_at, checkout)
-		if seconds > 0:
-			durations.append(seconds / 3600.0)
+			if to_date and checkout > to_date:
+				continue
+			next_checkin = None
+			for later in stays[index + 1 :]:
+				check_in = get_datetime(later.check_in) if later.check_in else None
+				if check_in and check_in > checkout:
+					next_checkin = check_in
+					break
+			if _operational_state_at(history, checkout) in ALLOCATABLE_READY_STATES:
+				durations.append(0.0)
+				continue
+			ready_at = None
+			for row in history:
+				changed = get_datetime(row.changed_on)
+				if changed <= checkout:
+					continue
+				if next_checkin and changed >= next_checkin:
+					break
+				if (row.to_state or "") in ALLOCATABLE_READY_STATES:
+					ready_at = changed
+					break
+			if ready_at is None:
+				continue
+			seconds = time_diff_in_seconds(ready_at, checkout)
+			durations.append(max(0.0, seconds) / 3600.0)
 	return durations
 
 

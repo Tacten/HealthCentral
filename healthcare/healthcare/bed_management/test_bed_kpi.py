@@ -52,6 +52,63 @@ class TestBedKPI(HealthcareTestSuite):
 		self.assertEqual(1, summary["occupied_beds"])
 		self.assertEqual(50.0, summary["bed_occupancy_rate"])
 
+	def test_zero_turnaround_when_bed_already_ready_at_checkout(self):
+		bed = create_beds("_Test KPI Zero Turnaround")[0].name
+		patient = frappe.get_list("Patient", pluck="name")[0]
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		checkout = add_to_date(now_datetime(), hours=-5)
+		admit_patient(ip_record, bed, add_to_date(checkout, hours=-10))
+		occupancy_name = frappe.db.get_value(
+			"Inpatient Occupancy",
+			{"parent": ip_record.name, "service_unit": bed, "left": 0},
+			"name",
+		)
+		frappe.db.set_value(
+			"Inpatient Occupancy",
+			occupancy_name,
+			{"left": 1, "check_out": checkout},
+		)
+		frappe.get_doc(
+			{
+				"doctype": "Bed Operational Status History",
+				"service_unit": bed,
+				"from_state": CLEANING,
+				"to_state": READY,
+				"changed_on": add_to_date(checkout, hours=-1),
+			}
+		).insert(ignore_permissions=True)
+
+		from_date = add_to_date(now_datetime(), days=-2)
+		to_date = now_datetime()
+		turnarounds = compute_turnaround_durations_hours([bed], from_date, to_date)
+		self.assertEqual([0.0], turnarounds)
+
+	def test_cleaning_duration_excludes_maintenance_detour(self):
+		bed = create_beds("_Test KPI Cleaning Detour")[0].name
+		cleaning_start = add_to_date(now_datetime(), hours=-12)
+		maintenance_start = add_to_date(cleaning_start, hours=2)
+		ready_at = add_to_date(maintenance_start, hours=3)
+		for from_state, to_state, changed_on in (
+			(VACANT, CLEANING, cleaning_start),
+			(CLEANING, MAINTENANCE, maintenance_start),
+			(MAINTENANCE, READY, ready_at),
+		):
+			frappe.get_doc(
+				{
+					"doctype": "Bed Operational Status History",
+					"service_unit": bed,
+					"from_state": from_state,
+					"to_state": to_state,
+					"changed_on": changed_on,
+				}
+			).insert(ignore_permissions=True)
+
+		from_date = add_to_date(now_datetime(), days=-2)
+		cleanings = compute_cleaning_durations_hours([bed], from_date, now_datetime())
+		self.assertEqual([], cleanings)
+
 	def test_turnaround_and_cleaning_duration_differ(self):
 		bed = create_beds("_Test KPI Turnaround")[0].name
 		patient = frappe.get_list("Patient", pluck="name")[0]

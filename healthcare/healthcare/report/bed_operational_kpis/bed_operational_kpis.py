@@ -3,7 +3,7 @@
 from frappe import _
 from frappe.utils import get_datetime
 
-from healthcare.healthcare.bed_management.bed_kpi import METRIC_DEFINITIONS, build_kpi_summary
+from healthcare.healthcare.bed_management.bed_kpi import build_kpi_summary, metric_text_for_report
 from healthcare.healthcare.bed_management.ward_report_scope import get_report_bed_names
 
 
@@ -26,17 +26,17 @@ def execute(filters=None):
 		"reservation_episode_count",
 		"avg_reservation_duration_hours",
 	):
-		definition = METRIC_DEFINITIONS[key]
+		text = metric_text_for_report(key)
 		value = summary.get(key, 0)
 		rows.append(
 			{
-				"metric": definition.label,
+				"metric": text["label"],
 				"value": value,
-				"population": definition.population,
-				"numerator": definition.numerator,
-				"denominator": definition.denominator,
-				"period": definition.period,
-				"exclusions": definition.exclusions,
+				"population": text["population"],
+				"numerator": text["numerator"],
+				"denominator": text["denominator"],
+				"period": text["period"],
+				"exclusions": text["exclusions"],
 			}
 		)
 
