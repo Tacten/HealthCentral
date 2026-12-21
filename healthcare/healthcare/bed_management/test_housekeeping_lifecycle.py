@@ -169,6 +169,21 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		task.save()
 		self.assertEqual("Assigned", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
 
+	def test_save_syncs_open_status_when_assignee_already_set(self):
+		bed = create_beds("_Test HK Open Assigned Sync")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		frappe.db.set_value(
+			"Bed Housekeeping Task",
+			task_name,
+			{"assigned_to": HOUSEKEEPER, "status": "Open"},
+			update_modified=False,
+		)
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.save()
+		self.assertEqual("Assigned", frappe.db.get_value("Bed Housekeeping Task", task_name, "status"))
+
 	def test_form_assignment_rejects_non_housekeeping_assignee(self):
 		bed = create_beds("_Test HK Form Bad Assignee")[0]
 		bed.operational_readiness = READY
