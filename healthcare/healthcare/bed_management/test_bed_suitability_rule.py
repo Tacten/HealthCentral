@@ -149,7 +149,7 @@ class TestBedSuitabilityRule(HealthcareTestSuite):
 		)
 		self.assertFalse(_hard_block_enabled(RULE_GENDER, company))
 
-		frappe.db.commit()
+		frappe.db.after_commit.run()
 		self.assertTrue(_hard_block_enabled(RULE_GENDER, company))
 
 	def test_company_change_clears_both_company_caches(self):
