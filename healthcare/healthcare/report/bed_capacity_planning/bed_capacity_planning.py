@@ -3,7 +3,10 @@
 from frappe import _
 from frappe.utils import getdate
 
-from healthcare.healthcare.bed_management.bed_capacity import build_capacity_planning
+from healthcare.healthcare.bed_management.bed_capacity import (
+	build_capacity_planning,
+	display_threshold_status,
+)
 
 _EMPTY_METRIC = {
 	"total_beds": "",
@@ -45,7 +48,7 @@ def execute(filters=None):
 			"occupied_beds": hospital["occupied_beds"],
 			"occupancy_rate": hospital["occupancy_rate"],
 			"balance_beds": "",
-			"threshold_status": hospital["threshold_status"],
+			"threshold_status": display_threshold_status(hospital["threshold_status"]),
 			"detail": "",
 		}
 	)
@@ -60,7 +63,7 @@ def execute(filters=None):
 				"occupied_beds": summary["occupied_beds"],
 				"occupancy_rate": summary["occupancy_rate"],
 				"balance_beds": "",
-				"threshold_status": summary["threshold_status"],
+				"threshold_status": display_threshold_status(summary["threshold_status"]),
 				"detail": "",
 			}
 		)
@@ -75,7 +78,7 @@ def execute(filters=None):
 				"occupied_beds": day_row["occupied_beds"],
 				"occupancy_rate": day_row["occupancy_rate"],
 				"balance_beds": "",
-				"threshold_status": day_row["threshold_status"],
+				"threshold_status": display_threshold_status(day_row["threshold_status"]),
 				"detail": _("Peak day") if day_row["is_peak_day"] else "",
 			}
 		)
@@ -121,7 +124,7 @@ def execute(filters=None):
 			"occupancy_rate": "",
 			"balance_beds": "",
 			"threshold_status": "",
-			"detail": _("Admission Scheduled in scope with scheduled date in projection window."),
+			"detail": _("Admission Scheduled in scope with intended arrival date in projection window."),
 		}
 	)
 	rows.append(
@@ -148,7 +151,7 @@ def execute(filters=None):
 			"occupied_beds": proj["projected_occupied_beds"],
 			"occupancy_rate": proj["projected_occupancy_rate"],
 			"balance_beds": "",
-			"threshold_status": proj["threshold_status"],
+			"threshold_status": display_threshold_status(proj["threshold_status"]),
 			"detail": proj["assumptions"],
 		}
 	)

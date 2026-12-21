@@ -51,9 +51,13 @@ class HealthcareSettings(Document):
 					)
 
 	def validate_bed_capacity_thresholds(self):
-		warning = flt(self.bed_capacity_warning_threshold)
-		critical = flt(self.bed_capacity_critical_threshold)
-		if flt(critical) <= flt(warning):
+		warning = self.bed_capacity_warning_threshold
+		critical = self.bed_capacity_critical_threshold
+		if warning in (None, "") and critical in (None, ""):
+			return
+		warning_val = flt(warning if warning not in (None, "") else 85)
+		critical_val = flt(critical if critical not in (None, "") else 95)
+		if critical_val <= warning_val:
 			frappe.throw(
 				_("Critical bed capacity threshold must be greater than the warning threshold."),
 				title=_("Invalid Bed Capacity Thresholds"),

@@ -13,12 +13,14 @@ from frappe import _
 from frappe.utils import add_to_date, flt, get_datetime, getdate, now_datetime
 
 from healthcare.healthcare.bed_management.bed_kpi import (
+	_intervals_by_bed,
 	compute_bed_occupancy_rate,
 	load_inpatient_occupancy_intervals,
 	physically_occupied_bed_names,
 	physically_occupied_bed_names_at,
 )
 from healthcare.healthcare.bed_management.ward_report_scope import (
+	active_inpatient_bed_filters,
 	get_report_bed_names,
 	resolve_board_ward,
 )
@@ -81,6 +83,14 @@ def classify_occupancy_rate(rate: float, thresholds: CapacityThresholds | None =
 	return THRESHOLD_OK
 
 
+def display_threshold_status(status: str) -> str:
+	return {
+		THRESHOLD_OK: _("OK"),
+		THRESHOLD_WARNING: _("Warning"),
+		THRESHOLD_CRITICAL: _("Critical"),
+	}.get(status, status)
+
+
 def group_beds_by_ward(bed_names: list[str]) -> dict[str, list[str]]:
 	by_ward: dict[str, list[str]] = defaultdict(list)
 	for bed in bed_names:
@@ -118,12 +128,15 @@ def daily_occupancy_rates(
 		return []
 	total = len(bed_names)
 	thresholds = get_capacity_thresholds()
-	intervals = load_inpatient_occupancy_intervals(bed_names)
+	range_start = get_datetime(f"{from_date} 00:00:00")
+	range_end = get_datetime(f"{to_date} 23:59:59")
+	intervals = load_inpatient_occupancy_intervals(bed_names, from_moment=range_start, to_moment=range_end)
+	intervals_by_bed = _intervals_by_bed(intervals)
 	rows: list[dict] = []
 	day = from_date
 	while day <= to_date:
 		moment = get_datetime(f"{day} 23:59:59")
-		occupied = len(physically_occupied_bed_names_at(bed_names, moment, intervals=intervals))
+		occupied = len(physically_occupied_bed_names_at(bed_names, moment, intervals_by_bed=intervals_by_bed))
 		rate = flt(occupied * 100.0 / total, 2) if total else 0.0
 		status = classify_occupancy_rate(rate, thresholds)
 		rows.append(
@@ -197,12 +210,7 @@ def scoped_capacity_summary(bed_names: list[str]) -> dict:
 
 
 def _company_inpatient_bed_count(company: str | None) -> int:
-	filters: dict = {"inpatient_occupancy": 1, "is_group": 0}
-	if company:
-		filters["company"] = company
-	if frappe.get_meta("Healthcare Service Unit").has_field("bed_deactivated"):
-		filters["bed_deactivated"] = 0
-	return frappe.db.count("Healthcare Service Unit", filters)
+	return frappe.db.count("Healthcare Service Unit", active_inpatient_bed_filters(company=company))
 
 
 def _scoped_bed_subset(bed_names: list[str], company: str | None) -> bool:
@@ -211,21 +219,32 @@ def _scoped_bed_subset(bed_names: list[str], company: str | None) -> bool:
 	return len(bed_names) < _company_inpatient_bed_count(company)
 
 
+def _intended_admission_date(record: dict) -> date | None:
+	ordered_for = record.get("admission_ordered_for")
+	if ordered_for:
+		return getdate(ordered_for)
+	scheduled = record.get("scheduled_date")
+	if scheduled:
+		return getdate(scheduled)
+	return None
+
+
 def _pending_admissions_count(
 	company: str | None,
 	horizon_end: date,
 	bed_names: list[str],
 ) -> int:
+	if not bed_names:
+		return 0
 	horizon_start = getdate()
 	if horizon_start > horizon_end:
 		return 0
-	filters: dict = {
-		"status": "Admission Scheduled",
-		"scheduled_date": ["between", [horizon_start, horizon_end]],
-	}
+	filters: dict = {"status": "Admission Scheduled"}
 	if company:
 		filters["company"] = company
-	if _scoped_bed_subset(bed_names, company):
+	scoped_subset = _scoped_bed_subset(bed_names, company)
+	bed_types: set[str] = set()
+	if scoped_subset:
 		bed_types = {
 			t
 			for t in frappe.get_all(
@@ -237,8 +256,20 @@ def _pending_admissions_count(
 		}
 		if not bed_types:
 			return 0
-		filters["admission_service_unit_type"] = ["in", list(bed_types)]
-	return frappe.db.count("Inpatient Record", filters)
+	records = frappe.get_all(
+		"Inpatient Record",
+		filters=filters,
+		fields=["admission_ordered_for", "scheduled_date", "admission_service_unit_type"],
+	)
+	count = 0
+	for row in records:
+		arrival = _intended_admission_date(row)
+		if not arrival or arrival < horizon_start or arrival > horizon_end:
+			continue
+		if scoped_subset and row.admission_service_unit_type not in bed_types:
+			continue
+		count += 1
+	return count
 
 
 def _pending_discharges_in_scope(bed_names: list[str], horizon_end: date) -> int:
@@ -293,7 +324,7 @@ def basic_capacity_projection(bed_names: list[str], *, company: str | None = Non
 		"net_scheduled_demand": net_demand,
 		"capacity_surplus_beds": vacant - net_demand,
 		"projection_horizon_days": PROJECTION_HORIZON_DAYS,
-		"assumptions": PROJECTION_ASSUMPTIONS.format(days=PROJECTION_HORIZON_DAYS),
+		"assumptions": _(PROJECTION_ASSUMPTIONS).format(days=PROJECTION_HORIZON_DAYS),
 		"threshold_status": classify_occupancy_rate(rate),
 	}
 
@@ -318,6 +349,6 @@ def build_capacity_planning(
 		"peak_periods": identify_peak_periods(daily),
 		"projection": basic_capacity_projection(beds, company=company),
 		"thresholds": get_capacity_thresholds(),
-		"peak_period_help": PEAK_PERIOD_HELP,
-		"demand_capacity_row_help": DEMAND_CAPACITY_ROW_HELP,
+		"peak_period_help": _(PEAK_PERIOD_HELP),
+		"demand_capacity_row_help": _(DEMAND_CAPACITY_ROW_HELP),
 	}

@@ -125,14 +125,49 @@ def physically_occupied_bed_names(bed_names: list[str]) -> set[str]:
 	)
 
 
-def load_inpatient_occupancy_intervals(bed_names: list[str]) -> list[dict]:
+def _interval_overlaps_range(
+	row,
+	from_moment: datetime | None,
+	to_moment: datetime | None,
+) -> bool:
+	check_in = get_datetime(row.check_in) if row.check_in else None
+	if not check_in:
+		return False
+	if not row.left:
+		interval_end = to_moment or check_in
+	else:
+		check_out = get_datetime(row.check_out) if row.check_out else None
+		if not check_out:
+			return False
+		interval_end = check_out
+	range_start = from_moment or check_in
+	range_end = to_moment or interval_end
+	return check_in <= range_end and interval_end >= range_start
+
+
+def load_inpatient_occupancy_intervals(
+	bed_names: list[str],
+	*,
+	from_moment: datetime | None = None,
+	to_moment: datetime | None = None,
+) -> list[dict]:
 	if not bed_names:
 		return []
-	return frappe.get_all(
+	rows = frappe.get_all(
 		"Inpatient Occupancy",
 		filters={"service_unit": ["in", bed_names]},
 		fields=["service_unit", "check_in", "check_out", "left"],
 	)
+	if from_moment is None and to_moment is None:
+		return rows
+	return [row for row in rows if _interval_overlaps_range(row, from_moment, to_moment)]
+
+
+def _intervals_by_bed(intervals: list[dict]) -> dict[str, list]:
+	grouped: dict[str, list] = {}
+	for row in intervals:
+		grouped.setdefault(row.service_unit, []).append(row)
+	return grouped
 
 
 def _interval_covers_moment(row, moment: datetime) -> bool:
@@ -152,18 +187,19 @@ def physically_occupied_bed_names_at(
 	moment: datetime,
 	*,
 	intervals: list[dict] | None = None,
+	intervals_by_bed: dict[str, list] | None = None,
 ) -> set[str]:
 	"""Physical occupancy at a point in time (same rules as BM-E13 numerator)."""
 	if not bed_names:
 		return set()
-	if intervals is None:
-		intervals = load_inpatient_occupancy_intervals(bed_names)
+	if intervals_by_bed is None:
+		if intervals is None:
+			intervals = load_inpatient_occupancy_intervals(bed_names)
+		intervals_by_bed = _intervals_by_bed(intervals)
 	occupied: set[str] = set()
 	moment = get_datetime(moment)
 	for bed in bed_names:
-		for row in intervals:
-			if row.service_unit != bed:
-				continue
+		for row in intervals_by_bed.get(bed, []):
 			if _interval_covers_moment(row, moment):
 				occupied.add(bed)
 				break
