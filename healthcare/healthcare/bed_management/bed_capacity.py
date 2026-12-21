@@ -219,6 +219,18 @@ def _scoped_bed_subset(bed_names: list[str], company: str | None) -> bool:
 	return len(bed_names) < _company_inpatient_bed_count(company)
 
 
+def _companies_for_beds(bed_names: list[str]) -> set[str]:
+	return {
+		row
+		for row in frappe.get_all(
+			"Healthcare Service Unit",
+			filters={"name": ["in", bed_names]},
+			pluck="company",
+		)
+		if row
+	}
+
+
 def _intended_admission_date(record: dict) -> date | None:
 	ordered_for = record.get("admission_ordered_for")
 	if ordered_for:
@@ -240,9 +252,14 @@ def _pending_admissions_count(
 	if horizon_start > horizon_end:
 		return 0
 	filters: dict = {"status": "Admission Scheduled"}
+	scoped_subset = _scoped_bed_subset(bed_names, company)
 	if company:
 		filters["company"] = company
-	scoped_subset = _scoped_bed_subset(bed_names, company)
+	elif scoped_subset:
+		bed_companies = _companies_for_beds(bed_names)
+		if not bed_companies:
+			return 0
+		filters["company"] = ["in", list(bed_companies)]
 	bed_types: set[str] = set()
 	if scoped_subset:
 		bed_types = {

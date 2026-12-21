@@ -188,8 +188,12 @@ class TestBedCapacity(HealthcareTestSuite):
 		patient = frappe.get_list("Patient", pluck="name")[0]
 		ip_record = create_inpatient(patient)
 		ip_record.status = "Admission Scheduled"
-		ip_record.scheduled_date = add_to_date(getdate(), days=30)
-		ip_record.admission_ordered_for = add_to_date(getdate(), days=1)
+		arrival = add_to_date(getdate(), days=1)
+		ip_record.scheduled_date = arrival
+		ip_record.admission_ordered_for = arrival
+		ip_record.admission_service_unit_type = "_Test Service Unit Type - Occupancy"
+		ip_record.expected_discharge = add_to_date(arrival, days=5)
+		ip_record.discharge_ordered_date = ip_record.expected_discharge
 		ip_record.save(ignore_permissions=True)
 		horizon = add_to_date(getdate(), days=7)
 		self.assertEqual(1, _pending_admissions_count(None, getdate(horizon), beds))
