@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ def bed_is_deactivated(service_unit: str) -> bool:
 
 
 def bed_has_live_reservation(service_unit: str) -> bool:
-	if not frappe.db.table_exists("tabBed Reservation"):
+	if not frappe.db.table_exists("Bed Reservation"):
 		return False
 	return bool(
 		frappe.db.exists(

@@ -1,4 +1,5 @@
 # Copyright (c) 2025, Tacten and contributors
+# For license information, please see license.txt
 
 from __future__ import annotations
 
@@ -365,5 +366,6 @@ def preview_bed_suitability(inpatient_record: str, service_unit: str) -> list[di
 	inpatient_record = _whitelist_docname(inpatient_record, _("Inpatient Record"))
 	service_unit = _whitelist_docname(service_unit, _("Service Unit"))
 	frappe.has_permission("Inpatient Record", "read", inpatient_record, throw=True)
+	frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
 	doc = frappe.get_doc("Inpatient Record", inpatient_record)
 	return [asdict(finding) for finding in evaluate_bed_suitability(doc, service_unit)]

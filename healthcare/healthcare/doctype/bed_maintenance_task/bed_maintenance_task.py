@@ -75,9 +75,8 @@ class BedMaintenanceTask(Document):
 
 		if self.assigned_to and not frappe.flags.in_import:
 			assert_maintenance_assignee(self.assigned_to)
-
-		if self.assigned_to and self.status == "Open" and not frappe.flags.in_import:
-			self.status = "Assigned"
+			if previous and (previous.assigned_to or "") != (self.assigned_to or ""):
+				self.assigned_on = self.assigned_on or now_datetime()
 
 		assert_maintenance_transition(previous.status if previous else None, self.status)
 
