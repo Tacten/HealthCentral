@@ -92,6 +92,21 @@ class HealthcareSettings(Document):
 
 	def on_update(self):
 		self.create_warehouses_for_existing_beds()
+		self.sync_bed_suitability_hard_blocks()
+
+	def sync_bed_suitability_hard_blocks(self):
+		fields = (
+			"bed_suitability_hard_block_gender",
+			"bed_suitability_hard_block_isolation",
+			"bed_suitability_hard_block_care_level",
+		)
+		if not any(self.has_value_changed(field) for field in fields):
+			return
+		from healthcare.healthcare.bed_management.bed_suitability import (
+			apply_settings_hard_blocks_to_catalogue,
+		)
+
+		apply_settings_hard_blocks_to_catalogue(self)
 
 	def create_warehouses_for_existing_beds(self):
 		"""Beds admitted long before the setting was switched on still need

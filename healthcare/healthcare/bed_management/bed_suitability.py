@@ -9,9 +9,8 @@ from dataclasses import asdict, dataclass
 import frappe
 from frappe import _
 
+from healthcare.healthcare.bed_management.bed_permissions import OVERRIDE_SUITABILITY, user_may_override
 from healthcare.healthcare.bed_management.operational_readiness import bed_change_actor, is_inpatient_bed
-
-SUITABILITY_OVERRIDE_ROLES = frozenset({"Healthcare Administrator", "System Manager", "Physician"})
 
 RULE_GENDER = "gender"
 RULE_ISOLATION = "isolation"
@@ -38,7 +37,7 @@ class SuitabilityFinding:
 
 
 def user_may_override_bed_suitability() -> bool:
-	return bool(set(frappe.get_roles()).intersection(SUITABILITY_OVERRIDE_ROLES))
+	return user_may_override(OVERRIDE_SUITABILITY)
 
 
 def _catalogue_cache_key(company: str) -> str:
@@ -74,6 +73,11 @@ def clear_suitability_rule_cache(doc=None, method=None) -> None:
 	"""
 	if doc is None:
 		_delete_catalogue_cache()
+
+		def _clear_after_commit() -> None:
+			_delete_catalogue_cache()
+
+		frappe.db.after_commit.add(_clear_after_commit)
 		return
 
 	companies = _companies_for_cache_invalidation(doc)
@@ -213,14 +217,49 @@ def _hard_block_enabled(rule: str, company: str | None) -> bool:
 	| Present, warn or disabled      | No         |
 	| Missing, company has other rules | No (warn) |
 	| Missing, no rules globally     | Legacy Healthcare Settings flag |
+
+	Healthcare Settings hard-block checkboxes apply directly. Saving a checkbox as
+	on promotes catalogue rows via ``apply_settings_hard_blocks_to_catalogue``;
+	turning a checkbox off does not downgrade per-company catalogue rules.
 	"""
+	if _legacy_hard_block_enabled(rule):
+		return True
 	catalogue = get_rule_catalogue(company)
 	row = catalogue.get(rule)
 	if row is not None:
 		return bool(row.enabled) and row.enforcement_mode == ENFORCEMENT_HARD_BLOCK
 	if _catalogue_configured_for_company(company) or _any_suitability_rules_exist():
 		return False
-	return _legacy_hard_block_enabled(rule)
+	return False
+
+
+def apply_settings_hard_blocks_to_catalogue(settings) -> None:
+	"""Promote catalogue rows to Hard Block when a global hard-block checkbox is on.
+
+	Does not downgrade existing company rules when a checkbox is off; runtime
+	checks still honour catalogue Hard Block rows and per-company configuration.
+	"""
+	if not frappe.db.table_exists("Bed Suitability Rule"):
+		return
+	fieldmap = {
+		RULE_GENDER: "bed_suitability_hard_block_gender",
+		RULE_ISOLATION: "bed_suitability_hard_block_isolation",
+		RULE_CARE_LEVEL: "bed_suitability_hard_block_care_level",
+	}
+	updated = False
+	for rule_type, fieldname in fieldmap.items():
+		if not bool(int(settings.get(fieldname) or 0)):
+			continue
+		frappe.db.set_value(
+			"Bed Suitability Rule",
+			{"rule_type": rule_type, "enabled": 1},
+			"enforcement_mode",
+			ENFORCEMENT_HARD_BLOCK,
+			update_modified=True,
+		)
+		updated = True
+	if updated:
+		clear_suitability_rule_cache()
 
 
 def _allocation_company(inpatient_record, service_unit: str) -> str | None:

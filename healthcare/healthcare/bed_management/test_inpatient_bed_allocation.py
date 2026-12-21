@@ -3,7 +3,10 @@
 import frappe
 from frappe.utils import now_datetime
 
-from healthcare.healthcare.bed_management.inpatient_occupancy_billing import close_invoiced_open_occupancy
+from healthcare.healthcare.bed_management.inpatient_occupancy_billing import (
+	close_invoiced_open_occupancy,
+	restore_occupancy_continuity_after_invoice_cancel,
+)
 from healthcare.healthcare.bed_management.operational_readiness import (
 	BLOCKED,
 	CLEANING,
@@ -162,6 +165,29 @@ class TestInpatientBedAllocation(HealthcareTestSuite):
 		self.assertEqual(1, closed_rows[0].invoiced)
 		self.assertEqual(0, open_rows[0].invoiced)
 		self.assertEqual(bed.name, open_rows[0].service_unit)
+
+	def test_invoice_cancel_restores_unbilled_continuation(self):
+		bed = create_beds("_Test Cancel Split Occ")[0]
+		bed.operational_readiness = VACANT
+		bed.save()
+
+		patient = frappe.get_doc("Patient", frappe.get_list("Patient", pluck="name")[0])
+		ip_record = create_inpatient(patient.name)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, now_datetime())
+
+		first_occ = frappe.db.get_value("Inpatient Occupancy", {"service_unit": bed.name, "left": 0}, "name")
+		self.assertTrue(close_invoiced_open_occupancy(first_occ))
+		ip_record.reload()
+		self.assertEqual(2, len(ip_record.inpatient_occupancies))
+
+		restore_occupancy_continuity_after_invoice_cancel(first_occ)
+		ip_record.reload()
+		self.assertEqual(1, len(ip_record.inpatient_occupancies))
+		row = ip_record.inpatient_occupancies[0]
+		self.assertEqual(0, row.left)
+		self.assertEqual(0, row.invoiced)
 
 	def test_discharge_scheduled_invoice_closes_without_continuation(self):
 		bed = create_beds("_Test Final Bill")[0]

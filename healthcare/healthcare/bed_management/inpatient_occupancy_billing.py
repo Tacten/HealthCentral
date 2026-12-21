@@ -86,3 +86,58 @@ def close_invoiced_open_occupancy(occupancy_name: str, *, invoice_item=None) -> 
 
 	ip.save(ignore_permissions=True)
 	return True
+
+
+def _occupancy_has_live_invoice_reference(occupancy_name: str) -> bool:
+	return bool(
+		frappe.db.exists(
+			"Sales Invoice Item",
+			{"reference_dt": "Inpatient Occupancy", "reference_dn": occupancy_name, "docstatus": 1},
+		)
+	)
+
+
+def restore_occupancy_continuity_after_invoice_cancel(occupancy_name: str) -> None:
+	"""Undo an occupancy split when the invoice that closed the first segment is cancelled."""
+	details = frappe.db.get_value(
+		"Inpatient Occupancy",
+		occupancy_name,
+		["parent", "service_unit", "left", "invoiced", "check_out"],
+		as_dict=True,
+	)
+	if not details:
+		return
+	if not details.invoiced:
+		return
+
+	if not details.left:
+		frappe.db.set_value("Inpatient Occupancy", occupancy_name, "invoiced", 0)
+		return
+
+	ip = frappe.get_doc("Inpatient Record", details.parent)
+	continuation = None
+	for occ in ip.inpatient_occupancies:
+		if occ.left or occ.service_unit != details.service_unit:
+			continue
+		if not details.check_out or get_datetime(occ.check_in) != get_datetime(details.check_out):
+			continue
+		continuation = occ
+		break
+
+	if not continuation:
+		frappe.db.set_value("Inpatient Occupancy", occupancy_name, "invoiced", 0)
+		return
+
+	if continuation.invoiced or _occupancy_has_live_invoice_reference(continuation.name):
+		frappe.db.set_value("Inpatient Occupancy", occupancy_name, "invoiced", 0)
+		return
+
+	for occ in list(ip.inpatient_occupancies):
+		if occ.name == occupancy_name:
+			occ.invoiced = 0
+			occ.left = 0
+			occ.check_out = None
+		elif occ.name == continuation.name:
+			ip.remove(occ)
+
+	ip.save(ignore_permissions=True)

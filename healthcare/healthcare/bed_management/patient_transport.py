@@ -27,6 +27,12 @@ STATUS_CANCELLED = "Cancelled"
 OPEN_STATUSES = (STATUS_REQUESTED, STATUS_IN_TRANSIT, STATUS_TRANSPORT_COMPLETE)
 
 
+def open_transport_statuses() -> tuple[str, ...]:
+	if frappe.db.get_single_value("Healthcare Settings", "require_transport_arrival_confirmation"):
+		return OPEN_STATUSES
+	return (STATUS_REQUESTED, STATUS_IN_TRANSIT)
+
+
 def assert_origin_destination_differ(origin: str, destination: str) -> None:
 	if origin == destination:
 		frappe.throw(_("Origin and destination must differ."))
@@ -37,7 +43,10 @@ def assert_no_open_transport_for_inpatient(inpatient_record: str, *, except_name
 		frappe.throw(_("Invalid {0}.").format(_("Inpatient Record")))
 	# Lock the inpatient row so two creates cannot both pass the open-transport check.
 	frappe.db.get_value("Inpatient Record", inpatient_record, "name", for_update=True)
-	filters: dict = {"inpatient_record": inpatient_record, "status": ["in", list(OPEN_STATUSES)]}
+	filters: dict = {
+		"inpatient_record": inpatient_record,
+		"status": ["in", list(open_transport_statuses())],
+	}
 	if except_name:
 		filters["name"] = ["!=", except_name]
 	if frappe.db.exists("Patient Transport Request", filters):

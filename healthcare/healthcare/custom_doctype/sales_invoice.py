@@ -121,6 +121,21 @@ class HealthcareSalesInvoice(SalesInvoice):
 		super().set_missing_values(for_validate=True)
 		self.calculate_patient_insurance_coverage()
 
+	def on_cancel(self):
+		super().on_cancel()
+		from healthcare.healthcare.bed_management.inpatient_occupancy_billing import (
+			restore_occupancy_continuity_after_invoice_cancel,
+		)
+
+		seen: set[str] = set()
+		for item in self.items:
+			if item.reference_dt != "Inpatient Occupancy" or not item.reference_dn:
+				continue
+			if item.reference_dn in seen:
+				continue
+			seen.add(item.reference_dn)
+			restore_occupancy_continuity_after_invoice_cancel(item.reference_dn)
+
 	def calculate_patient_insurance_coverage(self):
 		total_coverage_amount = 0.0
 

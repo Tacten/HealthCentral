@@ -358,7 +358,21 @@ def process_expired_bed_reservations() -> None:
 
 def _release_expired_reservation(service_unit: str, *, now=None) -> None:
 	"""Release one expired reservation; safe under concurrent schedulers."""
+	from healthcare.healthcare.bed_management.bed_reservation import RESERVATION_ACTIVE
+
 	now = now or now_datetime()
+	active_reservation = frappe.db.get_value(
+		"Bed Reservation",
+		{"service_unit": service_unit, "status": RESERVATION_ACTIVE, "docstatus": 1},
+		["name", "expires_on"],
+		as_dict=True,
+	)
+	if active_reservation:
+		if get_datetime(active_reservation.expires_on) > get_datetime(now):
+			return
+		# Doc-based expiry is handled by expire_due_bed_reservations().
+		return
+
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit, for_update=True)
 	if doc.operational_readiness != RESERVED or not reservation_window_elapsed(
 		doc.bed_reserved_until, now=now
