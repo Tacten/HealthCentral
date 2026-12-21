@@ -12,6 +12,14 @@ pip install frappe-bench
 
 branchtoclone=${GITHUB_BASE_REF:-${GITHUB_REF##*/}}
 
+healthcare_major=$(
+	python3 -c "import pathlib, re; text = pathlib.Path('${GITHUB_WORKSPACE}/healthcare/__init__.py').read_text(); print(re.search(r'__version__ = \"([0-9]+)', text).group(1))"
+)
+frappe_branch="version-${healthcare_major}"
+if [ "${branchtoclone}" = "develop" ] || [ "${branchtoclone}" = "biograph-fh" ]; then
+	branchtoclone="${frappe_branch}"
+fi
+
 git clone https://github.com/frappe/frappe --branch "${branchtoclone}" --depth 1
 bench init --skip-assets --frappe-path ~/frappe --python "$(which python)" frappe-bench
 
