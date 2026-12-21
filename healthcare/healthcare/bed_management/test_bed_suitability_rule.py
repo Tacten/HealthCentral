@@ -112,3 +112,24 @@ class TestBedSuitabilityRule(HealthcareTestSuite):
 		).insert(ignore_permissions=True)
 
 		self.assertTrue(_hard_block_enabled(RULE_GENDER, company))
+
+	def test_company_change_clears_both_company_caches(self):
+		from healthcare.healthcare.bed_management.bed_suitability import _catalogue_cache_key
+
+		class Previous:
+			company = "_Test Suit Cache Old"
+
+		class Doc:
+			is_new = False
+			company = "_Test Suit Cache New"
+
+			def get_doc_before_save(self):
+				return Previous()
+
+		old_key = _catalogue_cache_key("_Test Suit Cache Old")
+		new_key = _catalogue_cache_key("_Test Suit Cache New")
+		frappe.cache.set_value(old_key, {"stale": True})
+		frappe.cache.set_value(new_key, {"stale": True})
+		clear_suitability_rule_cache(Doc())
+		self.assertIsNone(frappe.cache.get_value(old_key))
+		self.assertIsNone(frappe.cache.get_value(new_key))
