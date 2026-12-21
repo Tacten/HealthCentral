@@ -50,3 +50,4 @@ HealthCentral Bed Management adds operational readiness, reservations, cleaning,
 - [ADR 0001](./0001-bed-management-dual-layer-status.md) — dual-layer operational readiness
 - Functional specification §15 — integration summary
 - Functional specification U-11 — decisions register
+- [FHIR mapping implementation](../bed-management/fhir-mapping-implementation.md) — codes, extensions, and module entry points
