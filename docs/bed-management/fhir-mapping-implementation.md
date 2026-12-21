@@ -53,7 +53,11 @@ Physical patient presence is **not** encoded on `Location.operationalStatus`; it
 | Cleaning | `cleaning` | bed `Location` |
 | Maintenance | `maintenance` | bed `Location` |
 
-Optional `Encounter` reference when `inpatient_record` is supplied. No live FHIR server or Medplum sync in v1–v2.
+Optional `Task.encounter` reference when `inpatient_record` is supplied. No live FHIR server or Medplum sync in v1–v2.
+
+`Location.operationalStatus` is exported as a single HL7 **Coding** (`system`, `code`, `display`). Readers also accept legacy `CodeableConcept`-shaped payloads with a `coding` array.
+
+`period.start` / `period.end` on `Encounter.location` use ISO-8601 datetimes with the site timezone offset (from **System Settings → Time Zone**).
 
 ## Code module
 

@@ -4,13 +4,16 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 import frappe
 from frappe import _
-from frappe.utils import get_datetime
+from frappe.utils import get_datetime, get_system_timezone
 
 from healthcare.healthcare.bed_management.operational_readiness import (
 	BLOCKED,
@@ -59,9 +62,28 @@ V2_0116_DEFAULT_STATE: dict[str, str] = {
 
 TASK_KINDS = frozenset({"cleaning", "maintenance"})
 
+INPATIENT_RECORD_STATUS_TO_FHIR: dict[str, str] = {
+	"Admission Scheduled": "planned",
+	"Admitted": "in-progress",
+	"Discharge Scheduled": "in-progress",
+	"Discharged": "finished",
+	"Cancelled": "cancelled",
+}
+
+FHIR_LOGICAL_ID_MAX_LEN = 64
+FHIR_LOGICAL_ID_RE = re.compile(r"^[A-Za-z0-9\-.]{1,64}$")
+
 
 def fhir_logical_id(source: str) -> str:
-	return frappe.scrub(source).replace("_", "-")
+	"""Stable id for FHIR references; suffix avoids scrub collisions (e.g. Bed 1 vs Bed-1)."""
+	base = frappe.scrub(source).replace("_", "-") or "resource"
+	digest = hashlib.sha256(source.encode("utf-8")).hexdigest()[:8]
+	# Leave room for hyphen + digest within FHIR id length.
+	prefix = base[: FHIR_LOGICAL_ID_MAX_LEN - 9]
+	logical_id = f"{prefix}-{digest}"
+	if not FHIR_LOGICAL_ID_RE.match(logical_id):
+		logical_id = f"hsu-{digest}"
+	return logical_id
 
 
 def fhir_reference(resource_type: str, logical_id: str) -> dict:
@@ -71,7 +93,10 @@ def fhir_reference(resource_type: str, logical_id: str) -> dict:
 def _iso_datetime(value: datetime | str | None) -> str | None:
 	if not value:
 		return None
-	return get_datetime(value).isoformat()
+	dt = get_datetime(value)
+	if dt.tzinfo is None:
+		dt = dt.replace(tzinfo=ZoneInfo(get_system_timezone()))
+	return dt.isoformat(timespec="seconds")
 
 
 def _extension_operational_readiness(value_code: str) -> dict:
@@ -90,11 +115,19 @@ def _find_operational_extension(extensions: list[dict] | None) -> str | None:
 	return None
 
 
-def operational_readiness_to_fhir_codings(state: str) -> tuple[dict | None, list[dict]]:
+def _operational_status_codings(operational_status: dict | None) -> list[dict]:
+	if not operational_status:
+		return []
+	if operational_status.get("system") and operational_status.get("code"):
+		return [operational_status]
+	return operational_status.get("coding") or []
+
+
+def operational_readiness_to_fhir_codings(state: str) -> tuple[dict, list[dict]]:
 	if state not in OPERATIONAL_STATES:
 		frappe.throw(_("Unknown operational readiness state: {0}").format(state))
 	code, display = V2_0116_BY_STATE[state]
-	operational_status = {"coding": [{"system": SYSTEM_V2_0116, "code": code, "display": display}]}
+	operational_status = {"system": SYSTEM_V2_0116, "code": code, "display": display}
 	extensions: list[dict] = []
 	ext_value = EXTENSION_VALUE_BY_STATE.get(state)
 	if ext_value:
@@ -108,8 +141,7 @@ def operational_readiness_from_fhir_location(location: dict) -> str:
 		state = STATE_BY_EXTENSION_VALUE.get(ext_value)
 		if state:
 			return state
-	codings = (location.get("operationalStatus") or {}).get("coding") or []
-	for coding in codings:
+	for coding in _operational_status_codings(location.get("operationalStatus")):
 		if coding.get("system") == SYSTEM_V2_0116 and coding.get("code"):
 			inferred = V2_0116_DEFAULT_STATE.get(coding["code"])
 			if inferred:
@@ -121,7 +153,7 @@ def _physical_type_code(doc) -> str:
 	if doc.get("inpatient_occupancy"):
 		return "bd"
 	if doc.get("is_group"):
-		return "wa"
+		return "wa" if doc.get("parent_healthcare_service_unit") else "si"
 	return "ro"
 
 
@@ -196,6 +228,8 @@ def inpatient_occupancy_to_encounter_location(
 
 def export_encounter_locations_fhir(inpatient_record: str) -> dict:
 	frappe.has_permission("Inpatient Record", "read", inpatient_record, throw=True)
+	record_status = frappe.db.get_value("Inpatient Record", inpatient_record, "status")
+	encounter_status = INPATIENT_RECORD_STATUS_TO_FHIR.get(record_status, "unknown")
 	rows = frappe.get_all(
 		"Inpatient Occupancy",
 		filters={"parent": inpatient_record},
@@ -206,7 +240,7 @@ def export_encounter_locations_fhir(inpatient_record: str) -> dict:
 	return {
 		"resourceType": "Encounter",
 		"id": logical_id,
-		"status": "in-progress",
+		"status": encounter_status,
 		"location": [inpatient_occupancy_to_encounter_location(row) for row in rows],
 	}
 
@@ -238,7 +272,7 @@ def bed_task_to_fhir(
 		"focus": fhir_reference("Location", fhir_logical_id(bed_service_unit)),
 	}
 	if inpatient_record:
-		task["for"] = fhir_reference("Encounter", fhir_logical_id(inpatient_record))
+		task["encounter"] = fhir_reference("Encounter", fhir_logical_id(inpatient_record))
 	return task
 
 
@@ -258,10 +292,10 @@ def export_bed_task_fhir(
 
 def export_fixture_bundle() -> dict:
 	"""Representative in-memory fixture for tests (no FHIR server)."""
-	ward_id = "fixture-ward-a"
-	bed_id = "fixture-bed-1"
-	encounter_id = "fixture-ip-1"
+	ward_id = fhir_logical_id("HSU-FIXTURE-WARD-A")
 	bed_hsu_name = "HSU-FIXTURE-BED-1"
+	bed_id = fhir_logical_id(bed_hsu_name)
+	encounter_id = fhir_logical_id("HSU-FIXTURE-IP-1")
 	op_status, extensions = operational_readiness_to_fhir_codings(READY)
 	fixture_location: dict[str, Any] = {
 		"resourceType": "Location",
