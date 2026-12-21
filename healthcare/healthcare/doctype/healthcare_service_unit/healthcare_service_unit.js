@@ -39,6 +39,83 @@ frappe.ui.form.on('Healthcare Service Unit', {
 			};
 		});
 
+		if (frm.doc.inpatient_occupancy && !frm.doc.is_group) {
+			const readiness = frm.doc.operational_readiness;
+			const vacant_ready = ['Vacant', 'Ready for allocation'];
+			if (vacant_ready.includes(readiness)) {
+				frm.add_custom_button(
+					__('Start Maintenance'),
+					() => {
+						frappe.prompt(
+							[
+								{
+									fieldname: 'reason',
+									fieldtype: 'Small Text',
+									label: __('Reason'),
+									reqd: 1,
+								},
+								{
+									fieldname: 'expected_end_on',
+									fieldtype: 'Datetime',
+									label: __('Expected End'),
+								},
+							],
+							(values) => {
+								frappe.call({
+									method: 'healthcare.healthcare.bed_management.bed_block.start_maintenance_hold',
+									args: {
+										service_unit: frm.doc.name,
+										reason: values.reason,
+										expected_end_on: values.expected_end_on,
+									},
+									freeze: true,
+									callback(r) {
+										frm.reload_doc();
+										if (r.message) {
+											frappe.set_route('Form', 'Bed Maintenance Task', r.message);
+										}
+									},
+								});
+							},
+							__('Start Maintenance'),
+							__('Start'),
+						);
+					},
+					__('Bed Management'),
+				);
+				frm.add_custom_button(__('Block Bed'), function() {
+					frappe.prompt(
+						{ fieldname: 'reason', fieldtype: 'Small Text', label: __('Reason'), reqd: 1 },
+						(values) => {
+							frappe.call({
+								method: 'healthcare.healthcare.bed_management.bed_block.block_bed',
+								args: { service_unit: frm.doc.name, reason: values.reason },
+								callback: () => frm.reload_doc(),
+							});
+						},
+						__('Block Bed'),
+						__('Block'),
+					);
+				});
+			}
+			if (readiness === 'Blocked') {
+				frm.add_custom_button(__('Unblock Bed'), function() {
+					frappe.prompt(
+						{ fieldname: 'reason', fieldtype: 'Small Text', label: __('Reason'), reqd: 1 },
+						(values) => {
+							frappe.call({
+								method: 'healthcare.healthcare.bed_management.bed_block.unblock_bed',
+								args: { service_unit: frm.doc.name, reason: values.reason },
+								callback: () => frm.reload_doc(),
+							});
+						},
+						__('Unblock Bed'),
+						__('Unblock'),
+					);
+				});
+			}
+		}
+
 		frm.trigger('update_bed_operational_readiness_help');
 	},
 	update_bed_operational_readiness_help(frm) {
