@@ -111,6 +111,9 @@ permission_query_conditions = {
 	"Bed Housekeeping Task": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_task_query"
 	),
+	"Bed Maintenance Task": (
+		"healthcare.healthcare.bed_management.maintenance_permissions.maintenance_task_query"
+	),
 	"Healthcare Service Unit": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.housekeeping_service_unit_query"
 	),
@@ -119,6 +122,9 @@ permission_query_conditions = {
 has_permission = {
 	"Bed Housekeeping Task": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_task_permission"
+	),
+	"Bed Maintenance Task": (
+		"healthcare.healthcare.bed_management.maintenance_permissions.has_maintenance_task_permission"
 	),
 	"Healthcare Service Unit": (
 		"healthcare.healthcare.bed_management.housekeeping_permissions.has_housekeeping_service_unit_permission"

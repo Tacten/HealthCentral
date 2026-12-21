@@ -29,6 +29,22 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admi
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.tests.utils import HealthcareTestSuite
 
+
+def _ensure_user_without_housekeeping_role(email: str) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "InvalidHK",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Desk User"}],
+			}
+		).insert(ignore_permissions=True)
+	else:
+		frappe.db.delete("Has Role", {"parent": email, "role": "Housekeeping User"})
+	return email
+
 HOUSEKEEPER = "housekeeper@marleyhealth.io"
 
 
@@ -190,7 +206,7 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		bed.save()
 		task_name = self._discharge_to_cleaning(bed.name)
 		task = frappe.get_doc("Bed Housekeeping Task", task_name)
-		task.assigned_to = "Administrator"
+		task.assigned_to = _ensure_user_without_housekeeping_role("_test_invalid_hk_assignee@example.com")
 		with self.assertRaises(frappe.ValidationError):
 			task.save()
 
@@ -217,8 +233,9 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 
 		frappe.set_user(nurse)
 		try:
+			invalid = _ensure_user_without_housekeeping_role("_test_hk_nurse_bad_assign_target@example.com")
 			with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
-				assign_housekeeping_task(task_name, "Administrator")
+				assign_housekeeping_task(task_name, invalid)
 		finally:
 			frappe.set_user("Administrator")
 
@@ -231,6 +248,47 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		frappe.set_user(HOUSEKEEPER)
 		with self.assertRaises(frappe.PermissionError):
 			assign_housekeeping_task(task_name, "Administrator")
+
+	def test_nursing_can_reassign_housekeeping_task(self):
+		bed = create_beds("_Test HK Nurse Reassign")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		frappe.set_user("Administrator")
+		assign_housekeeping_task(task_name, HOUSEKEEPER)
+
+		nurse = "_test_hk_nurse_reassign@example.com"
+		if not frappe.db.exists("User", nurse):
+			frappe.get_doc(
+				{
+					"doctype": "User",
+					"email": nurse,
+					"first_name": "NurseReassign",
+					"send_welcome_email": 0,
+					"roles": [{"role": "Nursing User"}],
+				}
+			).insert(ignore_permissions=True)
+		else:
+			frappe.db.delete("Has Role", {"parent": nurse})
+			frappe.get_doc("User", nurse).add_roles("Nursing User")
+
+		frappe.set_user(nurse)
+		try:
+			other = "_test_hk_other@example.com"
+			if not frappe.db.exists("User", other):
+				frappe.get_doc(
+					{
+						"doctype": "User",
+						"email": other,
+						"first_name": "OtherHK",
+						"send_welcome_email": 0,
+						"roles": [{"role": "Housekeeping User"}],
+					}
+				).insert(ignore_permissions=True)
+			assign_housekeeping_task(task_name, other)
+			self.assertEqual(other, frappe.db.get_value("Bed Housekeeping Task", task_name, "assigned_to"))
+		finally:
+			frappe.set_user("Administrator")
 
 	def test_housekeeper_cannot_reassign_assigned_task(self):
 		bed = create_beds("_Test HK Reassign")[0]

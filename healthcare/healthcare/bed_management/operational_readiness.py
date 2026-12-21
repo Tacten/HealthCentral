@@ -278,6 +278,11 @@ def is_bed_in_open_allocatable_pool(
 	if bed_has_active_assignment(service_unit, occupancy_status=occupancy_status):
 		return False
 
+	from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+	if bed_has_active_maintenance_task(service_unit):
+		return False
+
 	return True
 
 
@@ -304,6 +309,16 @@ def validate_operational_readiness_update(
 			frappe.throw(
 				_("Complete or cancel open housekeeping tasks before releasing this bed from Cleaning."),
 				title=_("Housekeeping In Progress"),
+			)
+	if to_state in VACANT_READY:
+		from healthcare.healthcare.bed_management.bed_maintenance import bed_has_active_maintenance_task
+
+		if bed_has_active_maintenance_task(service_unit):
+			frappe.throw(
+				_(
+					"Complete maintenance work and confirm return to service before making this bed allocatable."
+				),
+				title=_("Maintenance In Progress"),
 			)
 	if not (from_state == HELD_FOR_RETURN and to_state in VACANT_READY):
 		validate_state_for_physical_occupancy(service_unit, to_state)
