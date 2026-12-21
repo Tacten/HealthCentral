@@ -212,6 +212,23 @@ class WardScope:
 			return None
 		return frappe.db.get_value(reference_doctype, reference_name, "service_unit")
 
+	def may_view_ward(self, ward: str) -> bool:
+		if not ward:
+			return False
+		if not self.restricted():
+			return True
+		from healthcare.healthcare.api.bed_board import resolve_board_ward
+
+		for unit in self.assigned_units():
+			if resolve_board_ward(unit) == ward:
+				return True
+		return False
+
+	def assert_may_view_ward(self, ward: str) -> None:
+		if self.may_view_ward(ward):
+			return
+		frappe.throw(_("You do not have access to this ward."), frappe.PermissionError)
+
 	def patients(self):
 		"""Everyone in the assigned units now, for narrowing a search."""
 		units = list(self.units())

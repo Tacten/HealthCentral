@@ -1,0 +1,124 @@
+{
+ "actions": [],
+ "creation": "2026-03-26 12:00:00.000000",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "inpatient_record",
+  "patient",
+  "from_service_unit",
+  "to_service_unit",
+  "transfer_reason",
+  "column_break_1",
+  "check_in",
+  "completed_on",
+  "transfer_request"
+ ],
+ "fields": [
+  {
+   "fieldname": "inpatient_record",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Inpatient Record",
+   "options": "Inpatient Record",
+   "read_only": 1,
+   "reqd": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "patient",
+   "fieldtype": "Link",
+   "label": "Patient",
+   "options": "Patient",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "from_service_unit",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "From Service Unit",
+   "options": "Healthcare Service Unit",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "to_service_unit",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "To Service Unit",
+   "options": "Healthcare Service Unit",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "transfer_reason",
+   "fieldtype": "Small Text",
+   "label": "Transfer Reason",
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "check_in",
+   "fieldtype": "Datetime",
+   "label": "Check In",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "completed_on",
+   "fieldtype": "Datetime",
+   "in_list_view": 1,
+   "label": "Completed On",
+   "read_only": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "transfer_request",
+   "fieldtype": "Link",
+   "label": "Transfer Request",
+   "options": "Inpatient Transfer Request",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-03-26 12:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "Healthcare",
+ "name": "Inpatient Transfer History",
+ "naming_rule": "Expression",
+ "autoname": "format:ITH-{#####}",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 0,
+   "delete": 0,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Healthcare Administrator",
+   "share": 1,
+   "write": 0
+  },
+  {
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Nursing User",
+   "share": 1
+  }
+ ],
+ "sort_field": "completed_on",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

@@ -315,6 +315,9 @@ var get_checked_values = function ($results) {
 				} else {
 					checked_values["qty"] = false;
 				}
+				if ($(this).attr("data-billing-cutoff")) {
+					checked_values["billing_cutoff"] = $(this).attr("data-billing-cutoff");
+				}
 				if ($(this).attr("data-description") != "undefined") {
 					checked_values["description"] = $(this).attr("data-description");
 				} else {
@@ -473,6 +476,7 @@ var list_row_data_items = function (head, $row, result, invoice_healthcare_servi
 				data-rate = ${result.rate}
 				data-income-account = "${result.income_account}"
 				data-qty = ${result.qty}
+				data-billing-cutoff = "${result.billing_cutoff || ""}"
 				data-description = "${result.description}"
 				data-discount-percentage = ${result.discount_percentage}
 				data-insurance-coverage-rate = ${result.coverage_rate}

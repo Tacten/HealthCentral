@@ -136,7 +136,11 @@ function bed_dialog(frm) {
 				label: __("Bed"),
 				reqd: 1,
 				get_query: () => ({
-					filters: { occupancy_status: "Vacant", is_group: 0 },
+					filters: {
+						occupancy_status: "Vacant",
+						is_group: 0,
+						bed_unit_deactivated: 0,
+					},
 				}),
 			},
 		],
