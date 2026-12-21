@@ -9,6 +9,7 @@ from frappe.utils import now_datetime
 from healthcare.healthcare.bed_management.bed_maintenance import (
 	MAINTENANCE_ACTIVE_STATUSES,
 	MAINTENANCE_ASSIGN_ROLES,
+	assert_maintenance_assignee,
 	assert_maintenance_transition,
 	user_may_assign_maintenance_task,
 )
@@ -71,6 +72,12 @@ class BedMaintenanceTask(Document):
 						)
 				elif not may_assign:
 					frappe.throw(_("You cannot assign maintenance tasks."), frappe.PermissionError)
+
+		if self.assigned_to and not frappe.flags.in_import:
+			assert_maintenance_assignee(self.assigned_to)
+
+		if self.assigned_to and self.status == "Open" and not frappe.flags.in_import:
+			self.status = "Assigned"
 
 		assert_maintenance_transition(previous.status if previous else None, self.status)
 

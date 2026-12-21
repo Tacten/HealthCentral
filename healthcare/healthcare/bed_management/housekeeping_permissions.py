@@ -86,6 +86,30 @@ def has_housekeeping_service_unit_permission(doc, ptype: str = "read", user: str
 	roles = set(frappe.get_roles(user))
 	if roles.intersection(HOUSEKEEPING_ADMIN_ROLES | HOUSEKEEPING_ASSIGN_ROLES):
 		return None
+
+	from healthcare.healthcare.bed_management.bed_maintenance import (
+		MAINTENANCE_ACTIVE_STATUSES,
+		MAINTENANCE_USER_ROLE,
+	)
+
+	if MAINTENANCE_USER_ROLE in roles:
+		if ptype != "read":
+			return False
+		if frappe.db.exists(
+			"Bed Maintenance Task",
+			{"service_unit": doc.name, "status": ["in", list(MAINTENANCE_ACTIVE_STATUSES)], "assigned_to": user},
+		):
+			return True
+		if frappe.db.exists(
+			"Bed Maintenance Task",
+			{
+				"service_unit": doc.name,
+				"status": "Open",
+				"assigned_to": ["is", "not set"],
+			},
+		):
+			return True
+
 	if HOUSEKEEPING_ROLE not in roles:
 		return None
 

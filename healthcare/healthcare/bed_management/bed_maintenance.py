@@ -99,7 +99,7 @@ def _save_lifecycle_task(task) -> None:
 
 
 def bed_has_active_maintenance_task(service_unit: str) -> bool:
-	if not frappe.db.table_exists("tabBed Maintenance Task"):
+	if not frappe.db.table_exists("Bed Maintenance Task"):
 		return False
 	return bool(
 		frappe.db.exists(
