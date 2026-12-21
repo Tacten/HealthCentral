@@ -248,6 +248,24 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		with self.assertRaises(frappe.PermissionError):
 			assign_housekeeping_task(task_name, HOUSEKEEPER)
 
+	def test_staff_may_reassign_housekeeping_worker(self):
+		bed = create_beds("_Test HK Staff Reassign")[0]
+		bed.operational_readiness = READY
+		bed.save()
+		task_name = self._discharge_to_cleaning(bed.name)
+		frappe.set_user("Administrator")
+		task = frappe.get_doc("Bed Housekeeping Task", task_name)
+		task.assigned_to = "Administrator"
+		task.status = "Assigned"
+		task.flags.via_housekeeping_lifecycle = True
+		task.save()
+
+		assign_housekeeping_task(task_name, HOUSEKEEPER)
+		self.assertEqual(
+			HOUSEKEEPER,
+			frappe.db.get_value("Bed Housekeeping Task", task_name, "assigned_to"),
+		)
+
 	def test_service_unit_cannot_change_after_create(self):
 		bed_a = create_beds("_Test HK Bed A")[0]
 		bed_b = create_beds("_Test HK Bed B")[0]

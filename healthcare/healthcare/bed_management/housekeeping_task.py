@@ -219,7 +219,8 @@ def assign_housekeeping_task(name: str, assigned_to: str | None = None) -> str:
 		assert_housekeeping_assignee(assignee)
 
 	if task.assigned_to and task.assigned_to != assignee:
-		frappe.throw(_("This task is already assigned to another user."), frappe.ValidationError)
+		if not user_may_pick_housekeeping_assignee():
+			frappe.throw(_("This task is already assigned to another user."), frappe.ValidationError)
 
 	task.assigned_to = assignee
 	task.assigned_on = now_datetime()
