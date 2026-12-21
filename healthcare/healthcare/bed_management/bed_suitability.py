@@ -212,14 +212,41 @@ def _hard_block_enabled(rule: str, company: str | None) -> bool:
 	| Present, warn or disabled      | No         |
 	| Missing, company has other rules | No (warn) |
 	| Missing, no rules globally     | Legacy Healthcare Settings flag |
+
+	Healthcare Settings hard-block checkboxes apply directly and are synced to
+	the catalogue on save via ``apply_settings_hard_blocks_to_catalogue``.
 	"""
+	if _legacy_hard_block_enabled(rule):
+		return True
 	catalogue = get_rule_catalogue(company)
 	row = catalogue.get(rule)
 	if row is not None:
 		return bool(row.enabled) and row.enforcement_mode == ENFORCEMENT_HARD_BLOCK
 	if _catalogue_configured_for_company(company) or _any_suitability_rules_exist():
 		return False
-	return _legacy_hard_block_enabled(rule)
+	return False
+
+
+def apply_settings_hard_blocks_to_catalogue(settings) -> None:
+	"""Mirror Healthcare Settings hard-block toggles onto Bed Suitability Rule rows."""
+	if not frappe.db.table_exists("Bed Suitability Rule"):
+		return
+	fieldmap = {
+		RULE_GENDER: "bed_suitability_hard_block_gender",
+		RULE_ISOLATION: "bed_suitability_hard_block_isolation",
+		RULE_CARE_LEVEL: "bed_suitability_hard_block_care_level",
+	}
+	for rule_type, fieldname in fieldmap.items():
+		hard = bool(int(settings.get(fieldname) or 0))
+		mode = ENFORCEMENT_HARD_BLOCK if hard else ENFORCEMENT_WARN
+		frappe.db.set_value(
+			"Bed Suitability Rule",
+			{"rule_type": rule_type},
+			"enforcement_mode",
+			mode,
+			update_modified=True,
+		)
+	clear_suitability_rule_cache()
 
 
 def _allocation_company(inpatient_record, service_unit: str) -> str | None:

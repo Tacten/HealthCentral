@@ -88,6 +88,15 @@ def close_invoiced_open_occupancy(occupancy_name: str, *, invoice_item=None) -> 
 	return True
 
 
+def _occupancy_has_live_invoice_reference(occupancy_name: str) -> bool:
+	return bool(
+		frappe.db.exists(
+			"Sales Invoice Item",
+			{"reference_dt": "Inpatient Occupancy", "reference_dn": occupancy_name, "docstatus": 1},
+		)
+	)
+
+
 def restore_occupancy_continuity_after_invoice_cancel(occupancy_name: str) -> None:
 	"""Undo an occupancy split when the invoice that closed the first segment is cancelled."""
 	details = frappe.db.get_value(
@@ -116,6 +125,10 @@ def restore_occupancy_continuity_after_invoice_cancel(occupancy_name: str) -> No
 		break
 
 	if not continuation:
+		frappe.db.set_value("Inpatient Occupancy", occupancy_name, "invoiced", 0)
+		return
+
+	if continuation.invoiced or _occupancy_has_live_invoice_reference(continuation.name):
 		frappe.db.set_value("Inpatient Occupancy", occupancy_name, "invoiced", 0)
 		return
 

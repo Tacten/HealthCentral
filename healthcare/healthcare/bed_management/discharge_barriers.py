@@ -70,9 +70,15 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 	return barriers
 
 
+_HTML_MESSAGE_BARRIER_CODES = frozenset({"pending_service_requests", "mandatory_nursing_tasks"})
+
+
 def _barrier_html_line(barrier: DischargeBarrier) -> str:
 	title = frappe.utils.escape_html(barrier.title)
-	message = frappe.utils.escape_html(barrier.message)
+	if barrier.code in _HTML_MESSAGE_BARRIER_CODES:
+		message = barrier.message
+	else:
+		message = frappe.utils.escape_html(barrier.message)
 	return f"<li><strong>{title}</strong>: {message}</li>"
 
 

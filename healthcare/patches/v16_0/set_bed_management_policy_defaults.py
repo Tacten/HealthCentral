@@ -22,3 +22,9 @@ def execute():
 			changed = True
 	if changed:
 		settings.save(ignore_permissions=True)
+
+	from healthcare.healthcare.bed_management.bed_suitability import (
+		apply_settings_hard_blocks_to_catalogue,
+	)
+
+	apply_settings_hard_blocks_to_catalogue(settings)
