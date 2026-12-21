@@ -511,7 +511,9 @@ def transfer_request_ui_actions(request) -> dict[str, bool]:
 	"""Which workflow buttons the current user may use on this open request."""
 	name = request.name if hasattr(request, "name") else request.get("name")
 	status = request.status if hasattr(request, "status") else request.get("status")
-	to_bed = request.to_service_unit if hasattr(request, "to_service_unit") else request.get("to_service_unit")
+	to_bed = (
+		request.to_service_unit if hasattr(request, "to_service_unit") else request.get("to_service_unit")
+	)
 	patient = request.patient if hasattr(request, "patient") else request.get("patient")
 
 	actions = {

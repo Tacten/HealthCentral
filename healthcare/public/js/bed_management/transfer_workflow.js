@@ -79,7 +79,10 @@ healthcare.transfer_workflow.reject = function (request_name, on_done) {
 		return call_transfer_method(request_name, "reject", {
 			rejection_reason: reason,
 		}).then(() => {
-			frappe.show_alert({ message: __("Transfer rejected"), indicator: "orange" });
+			frappe.show_alert({
+				message: __("Transfer rejected"),
+				indicator: "orange",
+			});
 			on_done?.();
 		});
 	});
@@ -197,7 +200,8 @@ healthcare.transfer_workflow.refresh_inpatient_record = function (frm) {
 			if (row.can_confirm_arrival) {
 				frm.add_custom_button(
 					__("Confirm Arrival"),
-					() => healthcare.transfer_workflow.confirm_arrival(row.name, refresh),
+					() =>
+						healthcare.transfer_workflow.confirm_arrival(row.name, refresh),
 					group,
 				);
 			}

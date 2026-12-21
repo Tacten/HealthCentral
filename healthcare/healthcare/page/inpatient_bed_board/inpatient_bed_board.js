@@ -288,7 +288,9 @@ class InpatientBedBoard {
 			if (!request_name || !action) {
 				return;
 			}
-			healthcare.transfer_workflow.run_action(request_name, action, () => this.load_board());
+			healthcare.transfer_workflow.run_action(request_name, action, () =>
+				this.load_board(),
+			);
 		});
 	}
 
@@ -299,7 +301,9 @@ class InpatientBedBoard {
 				row.inpatient_record,
 			)}">${frappe.utils.escape_html(row.patient_name || row.patient)}</a>`;
 		} else if (row.phi_visible) {
-			patient_cell = frappe.utils.escape_html(row.patient_name || row.patient || __("Patient"));
+			patient_cell = frappe.utils.escape_html(
+				row.patient_name || row.patient || __("Patient"),
+			);
 		} else {
 			patient_cell = `<span class="text-muted">${__("Patient")}</span>`;
 		}

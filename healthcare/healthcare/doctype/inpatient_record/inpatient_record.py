@@ -145,9 +145,7 @@ class InpatientRecord(Document):
 		discharge_patient(self)
 
 	@frappe.whitelist()
-	def transfer(
-		self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None
-	):
+	def transfer(self, service_unit, check_in, leave_from=None, txred=0, suitability_override_reason=None):
 		placement_action = None
 		if service_unit and not txred:
 			placement_action = (
@@ -522,9 +520,7 @@ def check_out_inpatient(inpatient_record, *, apply_post_discharge_readiness: boo
 			continue
 		frappe.db.set_value("Healthcare Service Unit", service_unit, "occupancy_status", "Vacant")
 		if apply_post_discharge_readiness:
-			set_operational_readiness_after_discharge(
-				service_unit, inpatient_record=inpatient_record.name
-			)
+			set_operational_readiness_after_discharge(service_unit, inpatient_record=inpatient_record.name)
 
 
 def discharge_patient(inpatient_record):
@@ -730,7 +726,9 @@ def transfer_patient(
 	)
 
 	home_beds = open_home_bed_service_units(inpatient_record)
-	procedure_context = bool(open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record))
+	procedure_context = bool(
+		open_procedure_service_units(inpatient_record) or held_home_beds_for_record(inpatient_record)
+	)
 	held_homes_to_release: list[str] = []
 	units_to_vacate_after_save: list[str] = []
 
@@ -847,12 +845,7 @@ def query_allocatable_service_units_for_admission(
 		return []
 
 	hsu = frappe.qb.DocType("Healthcare Service Unit")
-	query = (
-		frappe.qb.from_(hsu)
-		.select(hsu.name)
-		.where(hsu.is_group == 0)
-		.where(hsu.inpatient_occupancy == 1)
-	)
+	query = frappe.qb.from_(hsu).select(hsu.name).where(hsu.is_group == 0).where(hsu.inpatient_occupancy == 1)
 
 	if filters.get("company"):
 		query = query.where(hsu.company == filters["company"])
@@ -863,11 +856,7 @@ def query_allocatable_service_units_for_admission(
 		query = query.where(hsu.name.like(f"%{txt}%"))
 
 	candidates = [row[0] for row in query.run()]
-	matches = [
-		name
-		for name in candidates
-		if is_bed_in_open_allocatable_pool(name, patient=patient)
-	]
+	matches = [name for name in candidates if is_bed_in_open_allocatable_pool(name, patient=patient)]
 	matches.sort()
 	return [[name] for name in matches[start : start + page_len]]
 

@@ -4,7 +4,7 @@ import frappe
 from frappe.permissions import add_user_permission
 from frappe.utils import add_to_date, now_datetime
 
-from healthcare.healthcare.api.bed_board import resolve_board_ward
+from healthcare.healthcare.api.bed_board import ALL_WARDS_KEY, resolve_board_ward
 from healthcare.healthcare.bed_management.operational_readiness import HELD_FOR_RETURN, VACANT
 from healthcare.healthcare.bed_management.transfer_approval import (
 	STATUS_CANCELLED,
@@ -19,7 +19,6 @@ from healthcare.healthcare.bed_management.transfer_approval import (
 	record_transfer_history,
 	reject_transfer_request,
 )
-from healthcare.healthcare.api.bed_board import ALL_WARDS_KEY
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient

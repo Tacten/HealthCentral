@@ -3,10 +3,10 @@
 import frappe
 
 from healthcare.healthcare.bed_management.bed_suitability import (
+	ENFORCEMENT_HARD_BLOCK,
 	ENFORCEMENT_WARN,
 	RULE_GENDER,
 	BedSuitabilityWarning,
-	ENFORCEMENT_HARD_BLOCK,
 	enforce_bed_suitability,
 	evaluate_bed_suitability,
 	patient_gender_label,

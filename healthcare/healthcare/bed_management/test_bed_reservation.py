@@ -164,8 +164,12 @@ class TestBedReservation(HealthcareTestSuite):
 		frappe.db.set_value(
 			"Bed Reservation", reservation.name, "expires_on", add_to_date(now_datetime(), minutes=-5)
 		)
-		self.assertEqual(RESERVATION_ACTIVE, frappe.db.get_value("Bed Reservation", reservation.name, "status"))
-		self.assertEqual(RESERVED, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"))
+		self.assertEqual(
+			RESERVATION_ACTIVE, frappe.db.get_value("Bed Reservation", reservation.name, "status")
+		)
+		self.assertEqual(
+			RESERVED, frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness")
+		)
 
 		board = get_bed_board(ALL_WARDS_KEY)
 		bed_row = next(row for row in board["beds"] if row["service_unit"] == bed.name)
