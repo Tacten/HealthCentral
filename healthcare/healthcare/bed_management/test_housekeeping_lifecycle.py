@@ -29,6 +29,22 @@ from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admi
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.tests.utils import HealthcareTestSuite
 
+
+def _ensure_user_without_housekeeping_role(email: str) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "InvalidHK",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Desk User"}],
+			}
+		).insert(ignore_permissions=True)
+	else:
+		frappe.db.delete("Has Role", {"parent": email, "role": "Housekeeping User"})
+	return email
+
 HOUSEKEEPER = "housekeeper@marleyhealth.io"
 
 
@@ -190,7 +206,7 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 		bed.save()
 		task_name = self._discharge_to_cleaning(bed.name)
 		task = frappe.get_doc("Bed Housekeeping Task", task_name)
-		task.assigned_to = "Administrator"
+		task.assigned_to = _ensure_user_without_housekeeping_role("_test_invalid_hk_assignee@example.com")
 		with self.assertRaises(frappe.ValidationError):
 			task.save()
 
@@ -217,8 +233,9 @@ class TestHousekeepingLifecycle(HealthcareTestSuite):
 
 		frappe.set_user(nurse)
 		try:
+			invalid = _ensure_user_without_housekeeping_role("_test_hk_nurse_bad_assign_target@example.com")
 			with self.assertRaises((frappe.ValidationError, frappe.PermissionError)):
-				assign_housekeeping_task(task_name, "Administrator")
+				assign_housekeeping_task(task_name, invalid)
 		finally:
 			frappe.set_user("Administrator")
 

@@ -3,11 +3,14 @@
 import frappe
 
 from healthcare.healthcare.bed_management.bed_suitability import (
+	ENFORCEMENT_WARN,
 	RULE_GENDER,
 	BedSuitabilityWarning,
+	ENFORCEMENT_HARD_BLOCK,
 	enforce_bed_suitability,
 	evaluate_bed_suitability,
 	patient_gender_label,
+	seed_default_suitability_rules,
 )
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, transfer_patient
@@ -15,16 +18,50 @@ from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import
 from healthcare.tests.utils import HealthcareTestSuite
 
 
-def _patient_not_matching_gender(bed_gender: str) -> str:
-	for patient_name in frappe.get_all("Patient", pluck="name"):
-		ip = frappe.get_doc({"doctype": "Inpatient Record", "patient": patient_name})
-		label = patient_gender_label(ip)
-		if label and label != bed_gender:
+def _patient_has_no_active_inpatient(patient_name: str) -> bool:
+	return not frappe.db.exists(
+		"Inpatient Record",
+		{"patient": patient_name, "status": ["in", ["Admitted", "Admission Scheduled"]]},
+	)
+
+
+def _ensure_patient_with_sex(sex: str) -> str:
+	for patient_name in frappe.get_all("Patient", filters={"sex": sex}, pluck="name"):
+		if _patient_has_no_active_inpatient(patient_name):
 			return patient_name
+	patient = frappe.get_doc(
+		{
+			"doctype": "Patient",
+			"first_name": f"_Test Suitability {sex}",
+			"sex": sex,
+		}
+	)
+	patient.insert(ignore_permissions=True)
+	return patient.name
+
+
+def _patient_not_matching_gender(bed_gender: str) -> str:
+	opposite = "Female" if bed_gender == "Male" else "Male"
+	patient_name = _ensure_patient_with_sex(opposite)
+	ip = frappe.get_doc({"doctype": "Inpatient Record", "patient": patient_name})
+	label = patient_gender_label(ip)
+	if label and label != bed_gender:
+		return patient_name
 	raise AssertionError("No patient with opposite gender in test data")
 
 
+def _patient_for_admission() -> str:
+	for patient_name in frappe.get_all("Patient", pluck="name"):
+		if _patient_has_no_active_inpatient(patient_name):
+			return patient_name
+	raise AssertionError("No patient available for a new admission in test data")
+
+
 class TestBedSuitability(HealthcareTestSuite):
+	def setUp(self):
+		super().setUp()
+		seed_default_suitability_rules("_Test Company")
+
 	def test_gender_mismatch_warns_without_override(self):
 		bed = create_beds("_Test Gender Suit")[0]
 		bed.gender_suitability = "Male"
@@ -69,9 +106,13 @@ class TestBedSuitability(HealthcareTestSuite):
 		bed.gender_suitability = "Male"
 		bed.save(ignore_permissions=True)
 
-		settings = frappe.get_single("Healthcare Settings")
-		settings.bed_suitability_hard_block_gender = 1
-		settings.save(ignore_permissions=True)
+		rule_name = frappe.db.get_value(
+			"Bed Suitability Rule", {"company": "_Test Company", "rule_type": RULE_GENDER}
+		)
+		rule = frappe.get_doc("Bed Suitability Rule", rule_name)
+		rule.enforcement_mode = ENFORCEMENT_HARD_BLOCK
+		rule.enabled = 1
+		rule.save(ignore_permissions=True)
 
 		ip_record = create_inpatient(_patient_not_matching_gender("Male"))
 		ip_record.expected_length_of_stay = 0
@@ -87,8 +128,8 @@ class TestBedSuitability(HealthcareTestSuite):
 		self.assertEqual(err.exception.__class__, frappe.ValidationError)
 		self.assertNotEqual(err.exception.__class__, BedSuitabilityWarning)
 
-		settings.bed_suitability_hard_block_gender = 0
-		settings.save(ignore_permissions=True)
+		rule.enforcement_mode = ENFORCEMENT_WARN
+		rule.save(ignore_permissions=True)
 
 	def test_transfer_warns_on_care_level_mismatch(self):
 		beds = create_beds("_Test Care Suit", count=2)
@@ -101,8 +142,7 @@ class TestBedSuitability(HealthcareTestSuite):
 		general_type = source.service_unit_type
 		frappe.db.set_value("Healthcare Service Unit Type", general_type, "expected_bed_category", "General")
 
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		ip_record = create_inpatient(patient)
+		ip_record = create_inpatient(_patient_for_admission())
 		ip_record.admission_service_unit_type = general_type
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)

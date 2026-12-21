@@ -35,6 +35,8 @@ def has_maintenance_task_permission(doc, ptype: str = "read", user: str | None =
 
 	roles = set(frappe.get_roles(user))
 	if roles.intersection(MAINTENANCE_ADMIN_ROLES | MAINTENANCE_ASSIGN_ROLES):
+		if ptype in ("read", "write"):
+			return True
 		return None
 	if MAINTENANCE_USER_ROLE not in roles:
 		return None

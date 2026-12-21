@@ -49,7 +49,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "user",
    "fieldname": "changed_by",
    "fieldtype": "Link",
    "label": "Changed By",

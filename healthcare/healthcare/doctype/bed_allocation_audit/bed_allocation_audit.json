@@ -79,7 +79,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "user",
    "fieldname": "allocated_by",
    "fieldtype": "Link",
    "label": "Allocated By",

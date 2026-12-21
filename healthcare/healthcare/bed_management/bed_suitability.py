@@ -9,7 +9,7 @@ from dataclasses import asdict, dataclass
 import frappe
 from frappe import _
 
-from healthcare.healthcare.bed_management.operational_readiness import is_inpatient_bed
+from healthcare.healthcare.bed_management.operational_readiness import bed_change_actor, is_inpatient_bed
 
 SUITABILITY_OVERRIDE_ROLES = frozenset({"Healthcare Administrator", "System Manager", "Physician"})
 
@@ -357,7 +357,7 @@ def record_bed_allocation_audit(
 			"suitability_override": bool((suitability_override_reason or "").strip()),
 			"override_reason": (suitability_override_reason or "").strip() or None,
 			"suitability_findings": json.dumps([asdict(f) for f in findings]) if findings else None,
-			"allocated_by": frappe.session.user,
+			"allocated_by": bed_change_actor(),
 			"allocated_on": frappe.utils.now_datetime(),
 		}
 	).insert(ignore_permissions=True)

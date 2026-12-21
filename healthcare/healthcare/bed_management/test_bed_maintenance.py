@@ -27,6 +27,32 @@ from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import
 from healthcare.tests.utils import HealthcareTestSuite
 
 
+def _patient_for_admission() -> str:
+	for patient_name in frappe.get_all("Patient", pluck="name"):
+		if not frappe.db.exists(
+			"Inpatient Record",
+			{"patient": patient_name, "status": ["in", ["Admitted", "Admission Scheduled"]]},
+		):
+			return patient_name
+	raise AssertionError("No patient available for a new admission in test data")
+
+
+def _ensure_user_without_maintenance_role(email: str) -> str:
+	if not frappe.db.exists("User", email):
+		frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": email,
+				"first_name": "InvalidMaint",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Desk User"}],
+			}
+		).insert(ignore_permissions=True)
+	else:
+		frappe.db.delete("Has Role", {"parent": email, "role": "Maintenance User"})
+	return email
+
+
 class TestBedMaintenance(HealthcareTestSuite):
 	def setUp(self):
 		super().setUp()
@@ -124,7 +150,7 @@ class TestBedMaintenance(HealthcareTestSuite):
 		bed = create_beds("_Test Maint Bad Assign")[0]
 		task_name = start_bed_maintenance(bed.name, "Plumbing")
 		task = frappe.get_doc("Bed Maintenance Task", task_name)
-		task.assigned_to = "Administrator"
+		task.assigned_to = _ensure_user_without_maintenance_role("_test_invalid_maint_assignee@example.com")
 		with self.assertRaises(frappe.ValidationError):
 			task.save()
 
@@ -389,8 +415,7 @@ class TestBedMaintenance(HealthcareTestSuite):
 	def test_admit_rejects_maintenance_bed(self):
 		bed = create_beds("_Test Maint Admit")[0]
 		start_bed_maintenance(bed.name, "Fixture repair")
-		patient = frappe.get_list("Patient", pluck="name")[0]
-		ip_record = create_inpatient(patient)
+		ip_record = create_inpatient(_patient_for_admission())
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
 		with self.assertRaises(frappe.ValidationError):
