@@ -12,9 +12,7 @@ def execute():
 
 	_ensure_role_perm("Healthcare Service Unit", "Bed Management Administrator", read=1, write=1)
 	_ensure_role_perm("Healthcare Settings", "Bed Management Administrator", read=1, write=1)
-	_ensure_role_perm(
-		"Bed Operational Status History", "Bed Management Administrator", read=1, write=0
-	)
+	_ensure_role_perm("Bed Operational Status History", "Bed Management Administrator", read=1, write=0)
 	_ensure_role_perm("Bed Management Override Log", "Bed Management Administrator", read=1, write=0)
 
 	settings = frappe.get_single("Healthcare Settings")
