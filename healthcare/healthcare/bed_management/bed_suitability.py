@@ -45,23 +45,49 @@ def _catalogue_cache_key(company: str) -> str:
 	return f"{CATALOGUE_CACHE_KEY}:{company}"
 
 
-def clear_suitability_rule_cache(doc=None, method=None) -> None:
-	"""Clear catalogue cache for affected companies (including after a company move)."""
+def _companies_for_cache_invalidation(doc) -> set[str]:
 	companies_to_clear: set[str] = set()
-	if doc is not None:
-		company = getattr(doc, "company", None)
-		if company:
-			companies_to_clear.add(company)
-		if not doc.is_new():
-			previous = doc.get_doc_before_save()
-			if previous and previous.company:
-				companies_to_clear.add(previous.company)
-	if companies_to_clear:
-		for name in companies_to_clear:
+	company = getattr(doc, "company", None)
+	if company:
+		companies_to_clear.add(company)
+	if not doc.is_new():
+		previous = doc.get_doc_before_save()
+		if previous and previous.company:
+			companies_to_clear.add(previous.company)
+	return companies_to_clear
+
+
+def _delete_catalogue_cache(companies: set[str] | None = None) -> None:
+	if companies:
+		for name in companies:
 			frappe.cache.delete_value(_catalogue_cache_key(name))
 		return
 	for name in frappe.get_all("Company", pluck="name"):
 		frappe.cache.delete_value(_catalogue_cache_key(name))
+
+
+def clear_suitability_rule_cache(doc=None, method=None) -> None:
+	"""Clear catalogue cache for affected companies (including after a company move).
+
+	Clears immediately and again after commit so a concurrent reader cannot leave
+	stale catalogue data cached from the pre-commit database state.
+	"""
+	if doc is None:
+		_delete_catalogue_cache()
+		return
+
+	companies = _companies_for_cache_invalidation(doc)
+	if companies:
+		_delete_catalogue_cache(companies)
+	else:
+		_delete_catalogue_cache()
+
+	company_names = frozenset(companies)
+
+	def _clear_after_commit() -> None:
+		_delete_catalogue_cache(set(company_names) if company_names else None)
+
+	frappe.db.after_commit.add(_clear_after_commit)
 
 
 def _load_catalogue_for_company(company: str) -> dict[str, frappe._dict]:
