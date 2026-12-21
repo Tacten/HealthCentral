@@ -235,6 +235,17 @@ def create_transfer_request(
 		}
 	)
 	doc.insert(ignore_permissions=True)
+	if status == STATUS_PENDING_APPROVAL:
+		from healthcare.healthcare.bed_management.bed_event_notifications import (
+			notify_transfer_approval_pending,
+		)
+
+		notify_transfer_approval_pending(
+			to_service_unit,
+			reference_doctype="Inpatient Transfer Request",
+			reference_name=doc.name,
+			patient=inpatient_record.patient,
+		)
 	return doc
 
 

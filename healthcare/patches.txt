@@ -43,4 +43,5 @@ healthcare.patches.v16_0.init_bed_operational_readiness
 healthcare.patches.v16_0.add_inpatient_billing_cutoff_to_sales_invoice_item
 healthcare.patches.v16_0.add_housekeeping_user_role
 healthcare.patches.v16_0.add_maintenance_user_role
+healthcare.patches.v16_0.init_bed_event_notification_settings
 healthcare.patches.v16_0.migrate_bed_suitability_rules_catalogue

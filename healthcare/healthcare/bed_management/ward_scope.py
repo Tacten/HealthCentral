@@ -49,7 +49,10 @@ def user_may_view_service_unit(service_unit: str | None, user: str | None = None
 	if not scope.restricted():
 		return True
 	ward = resolve_board_ward(service_unit)
-	return scope.may_view_ward(ward) if ward else False
+	if not ward:
+		return False
+	units = scope.units()
+	return service_unit in units or ward in units
 
 
 def assert_transport_scope(origin: str | None, destination: str | None, user: str | None = None) -> None:

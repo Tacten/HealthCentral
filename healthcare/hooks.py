@@ -197,6 +197,7 @@ scheduler_events = {
 	],
 	"hourly": [
 		"healthcare.healthcare.api.nursing_tasks.lapse_missed_tasks",
+		"healthcare.healthcare.bed_management.bed_event_notifications.process_expired_bed_reservations",
 		"healthcare.healthcare.bed_management.housekeeping_task.refresh_overdue_housekeeping_tasks",
 	],
 	"daily": [
