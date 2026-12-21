@@ -92,7 +92,7 @@ class TestBedFhirMapping(HealthcareTestSuite):
 		self.assertEqual("cleaning", task["code"]["coding"][0]["code"])
 		self.assertEqual(SYSTEM_BED_TASK_TYPE, task["code"]["coding"][0]["system"])
 		self.assertEqual(f"Location/{location_id}", task["focus"]["reference"])
-		self.assertTrue(task["encounter"]["reference"].startswith("Encounter/"))
+		self.assertEqual(f"Encounter/{bundle['encounter']['id']}", task["encounter"]["reference"])
 
 	def test_export_location_from_hsu_doc(self):
 		bed = create_beds("_Test FHIR Loc")[0]
@@ -104,7 +104,7 @@ class TestBedFhirMapping(HealthcareTestSuite):
 
 	def test_export_encounter_locations_from_admission(self):
 		bed = create_beds("_Test FHIR Enc")[0]
-		patient = create_patient(patient_name="_Test FHIR Enc Patient")
+		patient = create_patient(id=887701)
 		ip_record = create_inpatient(patient)
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
@@ -164,7 +164,7 @@ class TestBedFhirMapping(HealthcareTestSuite):
 	def test_export_encounter_status_reflects_discharged_record(self):
 		frappe.db.set_single_value("Healthcare Settings", "allow_discharge_despite_unbilled_services", 1)
 		bed = create_beds("_Test FHIR Disc")[0]
-		patient = create_patient(patient_name="_Test FHIR Disc Patient")
+		patient = create_patient(id=887702)
 		ip_record = create_inpatient(patient)
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)

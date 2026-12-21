@@ -295,7 +295,8 @@ def export_fixture_bundle() -> dict:
 	ward_id = fhir_logical_id("HSU-FIXTURE-WARD-A")
 	bed_hsu_name = "HSU-FIXTURE-BED-1"
 	bed_id = fhir_logical_id(bed_hsu_name)
-	encounter_id = fhir_logical_id("HSU-FIXTURE-IP-1")
+	inpatient_record_name = "HSU-FIXTURE-IP-1"
+	encounter_id = fhir_logical_id(inpatient_record_name)
 	op_status, extensions = operational_readiness_to_fhir_codings(READY)
 	fixture_location: dict[str, Any] = {
 		"resourceType": "Location",
@@ -318,7 +319,7 @@ def export_fixture_bundle() -> dict:
 			"location": [
 				inpatient_occupancy_to_encounter_location(
 					{
-						"parent": encounter_id,
+						"parent": inpatient_record_name,
 						"service_unit": bed_hsu_name,
 						"check_in": "2026-01-01T10:00:00",
 						"left": 0,
@@ -329,7 +330,7 @@ def export_fixture_bundle() -> dict:
 		"task": bed_task_to_fhir(
 			task_kind="cleaning",
 			bed_service_unit=bed_hsu_name,
-			inpatient_record=encounter_id,
+			inpatient_record=inpatient_record_name,
 			task_id="fixture-clean-1",
 		),
 	}
