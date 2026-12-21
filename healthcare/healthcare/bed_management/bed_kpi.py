@@ -267,8 +267,8 @@ def compute_reservation_durations_hours(
 	)
 
 
-def _operational_state_at(history_rows: list, moment: datetime, *, default: str = VACANT) -> str:
-	state = default
+def _operational_state_at(history_rows: list, moment: datetime) -> str | None:
+	state = None
 	for row in history_rows:
 		changed = get_datetime(row.changed_on)
 		if changed > moment:
@@ -315,7 +315,8 @@ def compute_turnaround_durations_hours(
 				if check_in and check_in > checkout:
 					next_checkin = check_in
 					break
-			if _operational_state_at(history, checkout) in ALLOCATABLE_READY_STATES:
+			state_at_checkout = _operational_state_at(history, checkout)
+			if state_at_checkout is not None and state_at_checkout in ALLOCATABLE_READY_STATES:
 				durations.append(0.0)
 				continue
 			ready_at = None
