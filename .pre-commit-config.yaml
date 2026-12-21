@@ -6,6 +6,7 @@ exclude: |
     healthcare/public/dist/.*|
     healthcare/public/frontend/assets/.*|
     cypress/.*|
+    graphify-out/.*|
     healthcare/__init__.py|
     healthcare/after_migrate.py|
     healthcare/config/__init__.py|
