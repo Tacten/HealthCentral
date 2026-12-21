@@ -120,8 +120,10 @@ class TestBedSuitabilityRule(HealthcareTestSuite):
 			company = "_Test Suit Cache Old"
 
 		class Doc:
-			is_new = False
 			company = "_Test Suit Cache New"
+
+			def is_new(self):
+				return False
 
 			def get_doc_before_save(self):
 				return Previous()
