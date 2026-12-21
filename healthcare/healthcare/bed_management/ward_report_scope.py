@@ -93,23 +93,16 @@ def get_report_bed_names(
 ) -> list[str]:
 	"""Inpatient bed population for reports (excludes groups and deactivated beds)."""
 	user = user or frappe.session.user
-	previous_user = frappe.session.user
-	if user != previous_user:
-		frappe.set_user(user)
-	try:
-		filters = active_inpatient_bed_filters(company=company)
-		beds = frappe.get_all("Healthcare Service Unit", filters=filters, pluck="name")
-		if ward:
-			allowed = beds_in_ward_subtree(ward)
-			beds = [name for name in beds if name in allowed]
+	filters = active_inpatient_bed_filters(company=company)
+	beds = frappe.get_all("Healthcare Service Unit", filters=filters, pluck="name")
+	if ward:
+		allowed = beds_in_ward_subtree(ward)
+		beds = [name for name in beds if name in allowed]
 
-		if nursing_ward_report_scope_applies(user):
-			allowed = set(WardScope(user).units())
-			if not allowed:
-				return []
-			beds = [name for name in beds if bed_is_in_scope(name, allowed)]
+	if nursing_ward_report_scope_applies(user):
+		allowed = set(WardScope(user).units())
+		if not allowed:
+			return []
+		beds = [name for name in beds if bed_is_in_scope(name, allowed)]
 
-		return beds
-	finally:
-		if user != previous_user:
-			frappe.set_user(previous_user)
+	return beds
