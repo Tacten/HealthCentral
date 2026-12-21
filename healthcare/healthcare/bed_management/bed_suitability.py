@@ -73,6 +73,11 @@ def clear_suitability_rule_cache(doc=None, method=None) -> None:
 	"""
 	if doc is None:
 		_delete_catalogue_cache()
+
+		def _clear_after_commit() -> None:
+			_delete_catalogue_cache()
+
+		frappe.db.after_commit.add(_clear_after_commit)
 		return
 
 	companies = _companies_for_cache_invalidation(doc)
@@ -213,8 +218,9 @@ def _hard_block_enabled(rule: str, company: str | None) -> bool:
 	| Missing, company has other rules | No (warn) |
 	| Missing, no rules globally     | Legacy Healthcare Settings flag |
 
-	Healthcare Settings hard-block checkboxes apply directly and are synced to
-	the catalogue on save via ``apply_settings_hard_blocks_to_catalogue``.
+	Healthcare Settings hard-block checkboxes apply directly. Saving a checkbox as
+	on promotes catalogue rows via ``apply_settings_hard_blocks_to_catalogue``;
+	turning a checkbox off does not downgrade per-company catalogue rules.
 	"""
 	if _legacy_hard_block_enabled(rule):
 		return True
@@ -228,7 +234,11 @@ def _hard_block_enabled(rule: str, company: str | None) -> bool:
 
 
 def apply_settings_hard_blocks_to_catalogue(settings) -> None:
-	"""Mirror Healthcare Settings hard-block toggles onto Bed Suitability Rule rows."""
+	"""Promote catalogue rows to Hard Block when a global hard-block checkbox is on.
+
+	Does not downgrade existing company rules when a checkbox is off; runtime
+	checks still honour catalogue Hard Block rows and per-company configuration.
+	"""
 	if not frappe.db.table_exists("Bed Suitability Rule"):
 		return
 	fieldmap = {
@@ -236,17 +246,20 @@ def apply_settings_hard_blocks_to_catalogue(settings) -> None:
 		RULE_ISOLATION: "bed_suitability_hard_block_isolation",
 		RULE_CARE_LEVEL: "bed_suitability_hard_block_care_level",
 	}
+	updated = False
 	for rule_type, fieldname in fieldmap.items():
-		hard = bool(int(settings.get(fieldname) or 0))
-		mode = ENFORCEMENT_HARD_BLOCK if hard else ENFORCEMENT_WARN
+		if not bool(int(settings.get(fieldname) or 0)):
+			continue
 		frappe.db.set_value(
 			"Bed Suitability Rule",
-			{"rule_type": rule_type},
+			{"rule_type": rule_type, "enabled": 1},
 			"enforcement_mode",
-			mode,
+			ENFORCEMENT_HARD_BLOCK,
 			update_modified=True,
 		)
-	clear_suitability_rule_cache()
+		updated = True
+	if updated:
+		clear_suitability_rule_cache()
 
 
 def _allocation_company(inpatient_record, service_unit: str) -> str | None:

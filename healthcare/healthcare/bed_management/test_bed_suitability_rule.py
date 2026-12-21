@@ -10,6 +10,7 @@ from healthcare.healthcare.bed_management.bed_suitability import (
 	RULE_GENDER,
 	RULE_ISOLATION,
 	_hard_block_enabled,
+	apply_settings_hard_blocks_to_catalogue,
 	clear_suitability_rule_cache,
 	get_stashed_legacy_hard_blocks,
 	seed_default_suitability_rules,
@@ -112,6 +113,57 @@ class TestBedSuitabilityRule(HealthcareTestSuite):
 		).insert(ignore_permissions=True)
 
 		self.assertTrue(_hard_block_enabled(RULE_GENDER, company))
+
+	def test_settings_sync_preserves_company_hard_blocks_when_global_off(self):
+		company = frappe.defaults.get_global_default("company")
+		frappe.db.delete("Bed Suitability Rule", {"company": company})
+		clear_suitability_rule_cache()
+		seed_default_suitability_rules(company)
+		frappe.db.set_value(
+			"Bed Suitability Rule",
+			{"company": company, "rule_type": RULE_ISOLATION},
+			"enforcement_mode",
+			ENFORCEMENT_HARD_BLOCK,
+		)
+		clear_suitability_rule_cache()
+
+		settings = frappe.get_single("Healthcare Settings")
+		settings.bed_suitability_hard_block_gender = 0
+		settings.bed_suitability_hard_block_isolation = 0
+		settings.bed_suitability_hard_block_care_level = 0
+		apply_settings_hard_blocks_to_catalogue(settings)
+
+		mode = frappe.db.get_value(
+			"Bed Suitability Rule",
+			{"company": company, "rule_type": RULE_ISOLATION},
+			"enforcement_mode",
+		)
+		self.assertEqual(mode, ENFORCEMENT_HARD_BLOCK)
+
+	def test_settings_sync_promotes_catalogue_when_global_on(self):
+		company = frappe.defaults.get_global_default("company")
+		frappe.db.delete("Bed Suitability Rule", {"company": company})
+		clear_suitability_rule_cache()
+		seed_default_suitability_rules(company)
+
+		settings = frappe.get_single("Healthcare Settings")
+		settings.bed_suitability_hard_block_gender = 1
+		settings.bed_suitability_hard_block_isolation = 0
+		settings.bed_suitability_hard_block_care_level = 0
+		apply_settings_hard_blocks_to_catalogue(settings)
+
+		mode = frappe.db.get_value(
+			"Bed Suitability Rule",
+			{"company": company, "rule_type": RULE_GENDER},
+			"enforcement_mode",
+		)
+		self.assertEqual(mode, ENFORCEMENT_HARD_BLOCK)
+		isolation_mode = frappe.db.get_value(
+			"Bed Suitability Rule",
+			{"company": company, "rule_type": RULE_ISOLATION},
+			"enforcement_mode",
+		)
+		self.assertEqual(isolation_mode, ENFORCEMENT_WARN)
 
 	def test_stale_cache_cleared_after_commit_on_rule_save(self):
 		company = frappe.defaults.get_global_default("company")
