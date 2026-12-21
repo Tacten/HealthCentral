@@ -25,6 +25,23 @@ from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import
 from healthcare.tests.utils import HealthcareTestSuite
 
 
+def _completed_housekeeping_cleaning(bed: str, started, ended) -> None:
+	doc = frappe.get_doc(
+		{
+			"doctype": "Bed Housekeeping Task",
+			"service_unit": bed,
+			"task_type": "Post-Discharge Cleaning",
+			"status": "Completed",
+			"requested_on": started,
+			"cleaning_started_on": started,
+			"cleaning_ended_on": ended,
+			"completed_on": ended,
+		}
+	)
+	doc.flags.via_housekeeping_lifecycle = True
+	doc.insert(ignore_permissions=True)
+
+
 class TestBedKPI(HealthcareTestSuite):
 	def test_occupancy_rate_uses_physical_occupancy_not_hsu_occupancy_status(self):
 		bed = create_beds("_Test KPI Phys Occ")[0].name
@@ -109,6 +126,26 @@ class TestBedKPI(HealthcareTestSuite):
 		cleanings = compute_cleaning_durations_hours([bed], from_date, now_datetime())
 		self.assertEqual([], cleanings)
 
+	def test_cleaning_duration_uses_housekeeping_timestamps_not_waiting(self):
+		bed = create_beds("_Test KPI HK Cleaning")[0].name
+		cleaning_entered = add_to_date(now_datetime(), hours=-8)
+		cleaning_start = add_to_date(cleaning_entered, hours=3)
+		cleaning_end = add_to_date(cleaning_start, hours=2)
+		_completed_housekeeping_cleaning(bed, cleaning_start, cleaning_end)
+		frappe.get_doc(
+			{
+				"doctype": "Bed Operational Status History",
+				"service_unit": bed,
+				"from_state": VACANT,
+				"to_state": CLEANING,
+				"changed_on": cleaning_entered,
+			}
+		).insert(ignore_permissions=True)
+
+		from_date = add_to_date(now_datetime(), days=-2)
+		cleanings = compute_cleaning_durations_hours([bed], from_date, now_datetime())
+		self.assertEqual([2.0], cleanings)
+
 	def test_turnaround_and_cleaning_duration_differ(self):
 		bed = create_beds("_Test KPI Turnaround")[0].name
 		patient = frappe.get_list("Patient", pluck="name")[0]
@@ -147,6 +184,7 @@ class TestBedKPI(HealthcareTestSuite):
 					"changed_on": changed_on,
 				}
 			).insert(ignore_permissions=True)
+		_completed_housekeeping_cleaning(bed, cleaning_start, cleaning_end)
 
 		from_date = add_to_date(now_datetime(), days=-2)
 		to_date = now_datetime()

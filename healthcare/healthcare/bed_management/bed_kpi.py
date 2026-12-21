@@ -64,11 +64,11 @@ METRIC_DEFINITIONS: dict[str, MetricDefinition] = {
 	"avg_cleaning_duration_hours": MetricDefinition(
 		key="avg_cleaning_duration_hours",
 		label="Avg Cleaning Duration (hours)",
-		population="Operational readiness intervals entering Cleaning in the report period",
-		numerator="Sum of hours in Cleaning state until exit to Vacant or Ready",
-		denominator="Number of cleaning episodes completed in period",
-		period="Filter from_date / to_date on cleaning completion timestamp",
-		exclusions="Distinct from full bed turnaround (BR-G6)",
+		population="Completed housekeeping tasks with cleaning timestamps in the report period",
+		numerator="Sum of hours from cleaning_started_on to cleaning_ended_on on Bed Housekeeping Task",
+		denominator="Number of completed cleaning tasks in period",
+		period="Filter from_date / to_date on cleaning_ended_on",
+		exclusions="Excludes queue and verification wait while bed is in Cleaning (BR-G6); distinct from bed turnaround",
 	),
 	"avg_bed_downtime_hours": MetricDefinition(
 		key="avg_bed_downtime_hours",
@@ -218,13 +218,30 @@ def compute_avg_hours(durations: list[float]) -> float:
 def compute_cleaning_durations_hours(
 	bed_names: list[str], from_date: datetime | None, to_date: datetime | None
 ) -> list[float]:
-	return _interval_durations_hours(
-		bed_names,
-		state_set=frozenset({CLEANING}),
-		exit_states=ALLOCATABLE_READY_STATES,
-		from_date=from_date,
-		to_date=to_date,
+	if not bed_names or not frappe.db.table_exists("Bed Housekeeping Task"):
+		return []
+	tasks = frappe.get_all(
+		"Bed Housekeeping Task",
+		filters={
+			"service_unit": ["in", bed_names],
+			"status": "Completed",
+			"cleaning_started_on": ["is", "set"],
+			"cleaning_ended_on": ["is", "set"],
+		},
+		fields=["cleaning_started_on", "cleaning_ended_on"],
 	)
+	durations: list[float] = []
+	for task in tasks:
+		ended = get_datetime(task.cleaning_ended_on)
+		started = get_datetime(task.cleaning_started_on)
+		if from_date and ended < from_date:
+			continue
+		if to_date and ended > to_date:
+			continue
+		seconds = time_diff_in_seconds(ended, started)
+		if seconds > 0:
+			durations.append(seconds / 3600.0)
+	return durations
 
 
 def compute_downtime_durations_hours(
