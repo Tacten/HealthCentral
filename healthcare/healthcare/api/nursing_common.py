@@ -199,9 +199,10 @@ class WardScope:
 		if occupancy:
 			return occupancy[0]
 
-		if inpatient_record and frappe.db.get_value(
-			"Inpatient Record", inpatient_record, "status"
-		) == "Admission Scheduled":
+		if (
+			inpatient_record
+			and frappe.db.get_value("Inpatient Record", inpatient_record, "status") == "Admission Scheduled"
+		):
 			reserved_bed = frappe.db.get_value(
 				"Bed Reservation",
 				{"patient": patient, "status": "Active", "docstatus": 1},
