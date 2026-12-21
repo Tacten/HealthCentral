@@ -139,6 +139,20 @@ class TestBedAuditPermissions(HealthcareTestSuite):
 		self.assertTrue(user_has_bed_admin_permission())
 		frappe.set_user("Administrator")
 
+	def test_bed_admin_can_read_hsu_operational_permlevel(self):
+		from healthcare.patches.v16_0.grant_bed_admin_hsu_permlevel_1 import execute as grant_hsu_permlevel
+
+		grant_hsu_permlevel()
+		self._ensure_bed_admin_user()
+		bed = create_beds("_Test Bed Admin HSU Permlevel")[0]
+		frappe.set_user(BED_ADMIN_USER)
+		self.assertTrue(
+			frappe.has_permission("Healthcare Service Unit", "read", bed.name, permlevel=1)
+		)
+		doc = frappe.get_doc("Healthcare Service Unit", bed.name)
+		self.assertEqual(doc.operational_readiness, doc.get("operational_readiness"))
+		frappe.set_user("Administrator")
+
 	def test_bed_admin_can_complete_operational_override(self):
 		self._ensure_bed_admin_user()
 		bed = create_beds("_Test Bed Admin Override")[0]
