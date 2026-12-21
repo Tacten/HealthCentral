@@ -85,12 +85,24 @@ class TestHealthcareServiceUnit(HealthcareTestSuite):
 		self.assertTrue(bed.warehouse)
 
 
+def _test_company_healthcare_root() -> str:
+	company = "_Test Company"
+	root = frappe.db.get_value(
+		"Healthcare Service Unit",
+		{"company": company, "healthcare_service_unit_name": "All Healthcare Service Units"},
+		"name",
+	)
+	if not root:
+		raise frappe.DoesNotExistError(f"Root Healthcare Service Unit for {company}")
+	return root
+
+
 def create_beds(ward_name, count=1, warehouse=None, service_unit_type="_Test Service Unit Type - Occupancy"):
 	"""Beds are created in bulk in practice, so create them that way here too."""
 	before = set(frappe.get_all("Healthcare Service Unit", pluck="name"))
 
 	add_multiple_service_units(
-		"_Test Company",
+		_test_company_healthcare_root(),
 		json.dumps(
 			{
 				"company": "_Test Company",
@@ -103,4 +115,9 @@ def create_beds(ward_name, count=1, warehouse=None, service_unit_type="_Test Ser
 	)
 
 	created = set(frappe.get_all("Healthcare Service Unit", pluck="name")) - before
+	if len(created) < count:
+		frappe.throw(
+			f"Expected {count} Healthcare Service Unit(s) for {ward_name!r}, created {len(created)}.",
+			title="Test bed setup failed",
+		)
 	return [frappe.get_doc("Healthcare Service Unit", name) for name in sorted(created)]
