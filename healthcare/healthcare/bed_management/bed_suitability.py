@@ -45,13 +45,21 @@ def _catalogue_cache_key(company: str) -> str:
 	return f"{CATALOGUE_CACHE_KEY}:{company}"
 
 
-def clear_suitability_rule_cache(_doc=None, _method=None) -> None:
-	"""Clear catalogue cache. When called from a rule doc event, clear that company only."""
-	company = getattr(_doc, "company", None) if _doc is not None else None
-	if company:
-		frappe.cache.delete_value(_catalogue_cache_key(company))
+def clear_suitability_rule_cache(doc=None, method=None) -> None:
+	"""Clear catalogue cache for affected companies (including after a company move)."""
+	companies_to_clear: set[str] = set()
+	if doc is not None:
+		company = getattr(doc, "company", None)
+		if company:
+			companies_to_clear.add(company)
+		if not doc.is_new():
+			previous = doc.get_doc_before_save()
+			if previous and previous.company:
+				companies_to_clear.add(previous.company)
+	if companies_to_clear:
+		for name in companies_to_clear:
+			frappe.cache.delete_value(_catalogue_cache_key(name))
 		return
-	# Broad clear (seed / tests): drop known company keys when possible
 	for name in frappe.get_all("Company", pluck="name"):
 		frappe.cache.delete_value(_catalogue_cache_key(name))
 
