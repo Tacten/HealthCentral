@@ -6,6 +6,7 @@ from healthcare.healthcare.api.bed_board import get_bed_board
 from healthcare.healthcare.bed_management.bed_block import (
 	assert_bed_available_for_reservation,
 	block_bed,
+	get_bed_management_toolbar,
 	unblock_bed,
 )
 from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, CLEANING, VACANT
@@ -95,6 +96,9 @@ class TestBedBlock(HealthcareTestSuite):
 		add_user_permission("Healthcare Service Unit", bed.parent_healthcare_service_unit, NURSE)
 		frappe.clear_cache(user=NURSE)
 		frappe.set_user(NURSE)
+		toolbar = get_bed_management_toolbar(bed.name)
+		self.assertEqual(toolbar["operational_readiness"], VACANT)
+		self.assertEqual(toolbar["block_bed"], 1)
 		block_bed(bed.name, "Temporary closure")
 		self.assertEqual(
 			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"), BLOCKED
@@ -108,6 +112,8 @@ class TestBedBlock(HealthcareTestSuite):
 		bed = create_beds("_Test Nurse No Ward")[0]
 		frappe.clear_cache(user=NURSE)
 		frappe.set_user(NURSE)
+		toolbar = get_bed_management_toolbar(bed.name)
+		self.assertEqual(toolbar["block_bed"], 0)
 		with self.assertRaises(frappe.PermissionError):
 			block_bed(bed.name, "Should fail")
 		frappe.set_user("Administrator")
