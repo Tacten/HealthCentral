@@ -26,7 +26,7 @@ def get_inpatient_record_permission_query_conditions(user: str) -> str:
 def has_inpatient_record_permission(doc, ptype: str = "read", user: str | None = None) -> bool | None:
 	user = user or frappe.session.user
 	if not nursing_ward_scope_applies(user):
-		return None
+		return True
 
 	if isinstance(doc, str):
 		name = doc
@@ -36,7 +36,7 @@ def has_inpatient_record_permission(doc, ptype: str = "read", user: str | None =
 	patient = frappe.db.get_value("Inpatient Record", name, "patient")
 	if not patient:
 		return False
-	return WardScope(user).allows(patient)
+	return bool(WardScope(user).allows(patient))
 
 
 def _healthcare_service_unit_ward_query(user: str) -> str:
@@ -77,10 +77,10 @@ def _has_healthcare_service_unit_ward_permission(
 ) -> bool | None:
 	user = user or frappe.session.user
 	if not nursing_ward_scope_applies(user):
-		return None
+		return True
 	name = doc if isinstance(doc, str) else doc.name
 	if not frappe.db.get_value("Healthcare Service Unit", name, "inpatient_occupancy"):
-		return None
+		return True
 	return user_may_view_service_unit(name, user=user)
 
 

@@ -59,6 +59,7 @@ class TestBedAuditPermissions(HealthcareTestSuite):
 		frappe.set_user(NURSE)
 		self.assertTrue(nursing_ward_scope_applies())
 		doc = frappe.get_doc("Inpatient Record", self.admission)
+		doc.check_permission("read")
 		self.assertEqual(self.admission, doc.name)
 		frappe.set_user("Administrator")
 
@@ -67,7 +68,8 @@ class TestBedAuditPermissions(HealthcareTestSuite):
 		frappe.clear_cache(user=NURSE)
 		frappe.set_user(NURSE)
 		self.assertTrue(nursing_ward_scope_applies())
-		self.assertRaises(frappe.PermissionError, frappe.get_doc, "Inpatient Record", self.admission)
+		doc = frappe.get_doc("Inpatient Record", self.admission)
+		self.assertRaises(frappe.PermissionError, doc.check_permission, "read")
 
 	def test_physician_is_not_limited_by_nursing_ward_rules(self):
 		physician = frappe.get_list("User", filters={"enabled": 1}, pluck="name")[0]
