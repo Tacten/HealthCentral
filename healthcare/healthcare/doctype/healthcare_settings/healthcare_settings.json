@@ -53,8 +53,6 @@
   "bed_suitability_hard_block_isolation",
   "bed_suitability_hard_block_care_level",
   "discharge_barrier_section",
-  "discharge_barrier_unbilled_services",
-  "discharge_barrier_pending_services",
   "discharge_barrier_mandatory_nursing_tasks",
   "discharge_barrier_patient_at_procedure",
   "require_transport_arrival_confirmation",
@@ -475,12 +473,14 @@
   },
   {
    "default": "0",
+   "description": "When unchecked, discharge is blocked while unbilled healthcare services remain (unless an authorised user overrides with a reason).",
    "fieldname": "allow_discharge_despite_unbilled_services",
    "fieldtype": "Check",
    "label": "Allow Discharge Despite Unbilled Healthcare Services"
   },
   {
    "default": "0",
+   "description": "When unchecked, discharge is blocked while submitted service requests for this admission are incomplete.",
    "fieldname": "allow_discharge_despite_pending_healthcare_services",
    "fieldtype": "Check",
    "label": "Allow Discharge Despite Pending Healthcare Services"
@@ -831,23 +831,10 @@
    "label": "Hard Block Care Level Suitability Mismatches"
   },
   {
+   "description": "Unbilled and pending service rules are configured under Inpatient Settings above.",
    "fieldname": "discharge_barrier_section",
    "fieldtype": "Section Break",
    "label": "Discharge Barriers"
-  },
-  {
-   "default": "1",
-   "description": "Block completed discharge while unbilled services remain unless override is allowed globally or by role.",
-   "fieldname": "discharge_barrier_unbilled_services",
-   "fieldtype": "Check",
-   "label": "Barrier: Unbilled Services"
-  },
-  {
-   "default": "1",
-   "description": "Block completed discharge while submitted service requests are not completed.",
-   "fieldname": "discharge_barrier_pending_services",
-   "fieldtype": "Check",
-   "label": "Barrier: Incomplete Service Requests"
   },
   {
    "default": "1",
