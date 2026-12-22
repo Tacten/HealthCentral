@@ -5,8 +5,6 @@ def execute():
 	settings = frappe.get_single("Healthcare Settings")
 	changed = False
 	default_checks = {
-		"discharge_barrier_unbilled_services": 1,
-		"discharge_barrier_pending_services": 1,
 		"discharge_barrier_mandatory_nursing_tasks": 1,
 		"discharge_barrier_patient_at_procedure": 1,
 		"transfer_approval_mode": "Off",

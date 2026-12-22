@@ -41,18 +41,12 @@ def collect_discharge_barriers(inpatient_record) -> list[DischargeBarrier]:
 	settings = _settings()
 	barriers: list[DischargeBarrier] = []
 
-	if (
-		_barrier_enabled("discharge_barrier_unbilled_services")
-		and not settings.allow_discharge_despite_unbilled_services
-	):
+	if not settings.allow_discharge_despite_unbilled_services:
 		barrier = _unbilled_services_barrier(inpatient_record)
 		if barrier:
 			barriers.append(barrier)
 
-	if (
-		_barrier_enabled("discharge_barrier_pending_services")
-		and not settings.allow_discharge_despite_pending_healthcare_services
-	):
+	if not settings.allow_discharge_despite_pending_healthcare_services:
 		barrier = _pending_service_requests_barrier(inpatient_record)
 		if barrier:
 			barriers.append(barrier)
