@@ -62,6 +62,7 @@ bench start &> bench_run_logs.txt &
 
 bench --site test_site reinstall --yes
 
+bench --verbose --site test_site install-app erpnext
 bench --verbose --site test_site install-app healthcare
 
 
