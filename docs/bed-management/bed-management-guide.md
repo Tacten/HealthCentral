@@ -26,7 +26,9 @@ Physical occupancy and operational readiness are separate concerns.
 | Physical occupancy | Active **Inpatient Occupancy** on **Inpatient Record** | **Healthcare Service Unit** `occupancy_status` (Vacant / Occupied) |
 | Operational readiness | Bed allocation rules | **Healthcare Service Unit** `operational_readiness` |
 
-The open allocatable pool is computed in `healthcare/healthcare/bed_management/operational_readiness.py` (see `is_bed_in_open_allocatable_pool`). Admit and transfer bed pickers use this logic.
+Readiness and physical occupancy can diverge. Example: `clear_reserved_operational_state_after_admission` in `bed_reservation.py` sets readiness to Vacant after admit while the patient remains in the bed.
+
+The open allocatable pool is computed in `healthcare/healthcare/bed_management/operational_readiness.py` (see `is_bed_in_open_allocatable_pool`). Admit and transfer bed pickers use this logic and exclude physically occupied beds.
 
 ```
 ┌─────────────────────┐     ┌──────────────────────────┐
