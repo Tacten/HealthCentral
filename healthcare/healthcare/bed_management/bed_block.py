@@ -37,6 +37,47 @@ def assert_user_may_block_or_unblock_bed(service_unit: str) -> None:
 	frappe.throw(_("You do not have permission to block or unblock this bed."), frappe.PermissionError)
 
 
+def _user_may_start_maintenance_on_bed(service_unit: str) -> bool:
+	from healthcare.healthcare.bed_management.bed_maintenance import (
+		assert_may_access_bed_for_maintenance_start,
+		user_may_start_bed_maintenance,
+	)
+
+	if not user_may_start_bed_maintenance():
+		return False
+	try:
+		assert_may_access_bed_for_maintenance_start(service_unit)
+	except frappe.PermissionError:
+		return False
+	return True
+
+
+@frappe.whitelist()
+def get_bed_management_toolbar(service_unit: str) -> dict:
+	"""Desk toolbar flags for HSU bed actions (permlevel-1 safe for ward nurses)."""
+	frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
+	meta = frappe.db.get_value(
+		"Healthcare Service Unit",
+		service_unit,
+		["inpatient_occupancy", "is_group", "operational_readiness"],
+		as_dict=True,
+	)
+	empty = {"start_maintenance": 0, "block_bed": 0, "unblock_bed": 0}
+	if not meta or not meta.inpatient_occupancy or meta.is_group:
+		return empty
+
+	readiness = meta.operational_readiness or VACANT
+	toolbar = {**empty, "operational_readiness": readiness}
+	if readiness in VACANT_READY:
+		if _user_may_start_maintenance_on_bed(service_unit):
+			toolbar["start_maintenance"] = 1
+		if user_may_block_or_unblock_bed(service_unit):
+			toolbar["block_bed"] = 1
+	elif readiness == BLOCKED and user_may_block_or_unblock_bed(service_unit):
+		toolbar["unblock_bed"] = 1
+	return toolbar
+
+
 def user_may_view_block_reason(service_unit: str) -> bool:
 	return user_may_block_or_unblock_bed(service_unit)
 

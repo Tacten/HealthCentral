@@ -9,7 +9,8 @@ from frappe import _
 from frappe.utils import now_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.api.nursing_common import WardScope
-from healthcare.healthcare.bed_management.operational_readiness import READY, RESERVED, VACANT
+from healthcare.healthcare.bed_management.bed_block import latest_block_reason, user_may_view_block_reason
+from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, READY, RESERVED, VACANT
 
 # Board pill label when a patient is in the bed but operational readiness was not updated.
 BOARD_OCCUPIED = "Occupied"
@@ -310,6 +311,10 @@ def get_bed_board(ward: str) -> dict:
 		elif bed.occupancy_status == "Occupied":
 			row["occupancy"] = {"occupied": True, "phi_visible": False}
 		row["display_readiness"] = display_readiness_for_board(row)
+		if row["operational_readiness"] == BLOCKED and user_may_view_block_reason(bed.name):
+			reason = latest_block_reason(bed.name)
+			if reason:
+				row["block_reason"] = reason
 		board_rows.append(row)
 
 	summary = build_summary(board_rows)

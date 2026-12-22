@@ -874,12 +874,22 @@ def create_healthcare_item_groups():
 
 
 def create_customer_groups():
+	parent = "All Customer Groups"
+	if not frappe.db.exists("Customer Group", parent):
+		frappe.get_doc(
+			{
+				"doctype": "Customer Group",
+				"customer_group_name": parent,
+				"is_group": 1,
+			}
+		).insert(ignore_permissions=True, ignore_if_duplicate=True)
+
 	records = [
 		{
 			"doctype": "Customer Group",
 			"customer_group_name": _("Insurance Payor"),
 			"is_group": 0,
-			"parent_customer_group": _("All Customer Groups"),
+			"parent_customer_group": parent,
 		}
 	]
 	insert_record(records)
