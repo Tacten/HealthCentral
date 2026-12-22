@@ -45,7 +45,7 @@ The open allocatable pool is computed in `healthcare/healthcare/bed_management/o
 
 | State | Meaning |
 | --- | --- |
-| Vacant | No patient physically in bed; may be allocatable |
+| Vacant | No operational hold on the bed; check **occupancy_status** or active **Inpatient Occupancy** before treating the bed as empty (for example after admit clears a reservation, readiness may be Vacant while the patient is still in the bed) |
 | Ready for allocation | Turnaround complete; allocatable if settings allow Ready in pool |
 | Reserved | **Bed Reservation** holds the bed |
 | Cleaning | **Bed Housekeeping Task** in progress |
