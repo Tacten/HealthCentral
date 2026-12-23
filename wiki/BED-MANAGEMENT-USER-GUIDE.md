@@ -122,8 +122,8 @@ When **Enable Bed Reservations** is on, loading a ward runs due reservation expi
 
 The system may show **warnings** or **hard blocks** based on **Bed Suitability Rule** and **Healthcare Settings** (for example gender, isolation, care level).
 
-- **Warning**: You may proceed with an override reason if your role is allowed.
-- **Hard block**: You must pick another bed or use an authorised **suitability override** with reason (logged for audit).
+- **Warning**: You may proceed with an override reason if your role is allowed (logged in **Bed Allocation Audit**).
+- **Hard block**: You cannot override. Choose another bed that passes suitability, or change bed metadata / rules if policy allows (admin).
 
 ### Step 5: Confirm
 
@@ -142,7 +142,7 @@ The system may show **warnings** or **hard blocks** based on **Bed Suitability R
 2. Click **Transfer** (or equivalent).
 3. Select **destination bed** from the allocatable pool.
 4. Enter transfer time; provide **transfer reason** if **Require Transfer Reason** is on.
-5. Resolve suitability warnings or blocks as for admission.
+5. Resolve suitability **warnings** with an override reason if needed; **hard blocks** require a different bed (same as admission).
 6. Confirm transfer.
 
 ### Inter-ward transfer approval
@@ -159,8 +159,9 @@ Configure **Transfer Approval Wards** and mode in **Healthcare Settings**.
 
 When **Require Transfer Arrival Confirmation** is on:
 
-1. After approval, destination staff **Confirm Arrival** on the transfer request or inpatient form.
-2. Occupancy completes at destination when confirmed.
+1. If **Transfer Approval Mode** requires approval, wait for **Approve** first. If approval is **Off**, the transfer request goes directly to **Pending Arrival** (do not wait for an approval step that will not happen).
+2. Destination staff use **Confirm Arrival** on the transfer request or inpatient form.
+3. Occupancy completes at destination when confirmed.
 
 ### Transfer for procedure (procedure hold)
 
@@ -366,14 +367,20 @@ Where **Bed Event Notification Setting** rows are configured on **Healthcare Set
 2. Complete housekeeping/maintenance, unblock bed, or wait for reservation expiry/release.
 3. Pick another bed.
 
-### "Suitability check failed" / hard block at admit or transfer
+### "Suitability check failed" — warning at admit or transfer
 
-**Cause**: Patient attributes conflict with **Bed Suitability Rule** (gender, isolation, care level, etc.).
+**Cause**: Patient attributes conflict with **Bed Suitability Rule** (gender, isolation, care level, etc.), but the rule is a **warning** (not a hard block).
 
 **Solution**:
 
-1. Choose a suitable bed, or  
-2. If authorised, supply **override reason** and proceed (audit is recorded).
+1. Choose a more suitable bed, or  
+2. If authorised, supply a **suitability override reason** and proceed (recorded in **Bed Allocation Audit**).
+
+### "Bed Suitability Blocked" — hard block at admit or transfer
+
+**Cause**: A **hard block** rule applies. The system does not accept a suitability override for hard blocks.
+
+**Solution**: Select a different bed that matches the rules, or ask an administrator to review **Bed Suitability Rule** / bed metadata if the block is incorrect.
 
 ### "Discharge blocked" — unbilled or pending services
 
