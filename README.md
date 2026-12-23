@@ -49,7 +49,14 @@ $ bench --site demo.com install-app healthcare
 
 ### Documentation
 
-Complete documentation for Biograph is available at [Deep-Wiki](https://deepwiki.com/Tacten/biograph)
+Complete documentation for Biograph is available at [DeepWiki](https://deepwiki.com/Tacten/biograph).
+
+**Bed Management** (ward beds, operational readiness, reservations, cleaning, maintenance, transfer approval, discharge barriers):
+
+- Guide for DeepWiki indexing: [docs/bed-management/bed-management-guide.md](docs/bed-management/bed-management-guide.md)
+- Implementation package: `healthcare/healthcare/bed_management/`
+
+After updating the guide, refresh the DeepWiki index with **Refresh this wiki** on the DeepWiki site.
 
 ### Telegram Group
 [Telegram-Group](https://t.me/tactenbiograph)
