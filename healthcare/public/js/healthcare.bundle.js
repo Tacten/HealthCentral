@@ -9,6 +9,8 @@ import "./send_to_emergency.js";
 import "./sample_collection_tree.js";
 import "./bed_stock_settlement.js";
 import "./bed_management/transfer_workflow.js";
+import "./bed_management/bed_board_actions.js";
+import "./bed_management/bed_allocation_picker.js";
 import "./medication_safety/medication_safety.js";
 import "./nursing_dialog/nursing_dialog.js";
 import "./nursing_dialog/snapshot.js";

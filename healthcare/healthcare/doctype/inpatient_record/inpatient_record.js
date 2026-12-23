@@ -262,24 +262,64 @@ let calculate_age = function (birth) {
 	)} ${diff.days()} ${__("Day(s)")}`;
 };
 
+let mount_bed_allocation_picker = function (dialog, frm, options = {}) {
+	if (!healthcare.bed_allocation_picker?.BedAllocationPicker) {
+		return null;
+	}
+	const host =
+		options.host_field && dialog.fields_dict[options.host_field]
+			? dialog.fields_dict[options.host_field].$wrapper
+			: null;
+	if (!host) {
+		return null;
+	}
+	const picker = new healthcare.bed_allocation_picker.BedAllocationPicker({
+		parent: host,
+		patient: frm.doc.patient,
+		company: frm.doc.company,
+		service_unit_type: dialog.get_value("service_unit_type"),
+		on_change(service_unit) {
+			dialog.set_value("service_unit", service_unit);
+		},
+	});
+	const type_field = dialog.get_field("service_unit_type");
+	if (type_field) {
+		type_field.df.onchange = function () {
+			picker.set_service_unit_type(dialog.get_value("service_unit_type"));
+		};
+	}
+	picker.refresh();
+	return picker;
+};
+
 let admit_patient_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Admit Patient",
-		width: 100,
+		title: __("Admit Patient"),
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Service Unit Type",
+				label: __("Bed Type"),
 				fieldname: "service_unit_type",
 				options: "Healthcare Service Unit Type",
 				default: frm.doc.admission_service_unit_type,
 			},
 			{
+				fieldtype: "Section Break",
+				fieldname: "sb_bed_picker",
+				label: __("Choose Bed"),
+			},
+			{
+				fieldtype: "HTML",
+				fieldname: "bed_picker_host",
+			},
+			{
 				fieldtype: "Link",
-				label: "Service Unit",
+				label: __("Service Unit"),
 				fieldname: "service_unit",
 				options: "Healthcare Service Unit",
 				reqd: 1,
+				hidden: 1,
 			},
 			{ fieldtype: "Section Break", fieldname: "sb1" },
 			{
@@ -365,17 +405,6 @@ let admit_patient_dialog = function (frm) {
 			},
 		};
 	};
-	dialog.fields_dict["service_unit"].get_query = function () {
-		return {
-			query:
-				"healthcare.healthcare.doctype.inpatient_record.inpatient_record.query_allocatable_service_units_for_admission",
-			filters: {
-				patient: frm.doc.patient,
-				company: frm.doc.company,
-				service_unit_type: dialog.get_value("service_unit_type"),
-			},
-		};
-	};
 	frappe.db
 		.get_value("Patient", frm.doc.patient, [
 			"default_currency",
@@ -388,16 +417,17 @@ let admit_patient_dialog = function (frm) {
 		});
 
 	dialog.show();
+	mount_bed_allocation_picker(dialog, frm, { host_field: "bed_picker_host" });
 };
 
 let transfer_patient_dialog = function (frm) {
 	let dialog = new frappe.ui.Dialog({
-		title: "Transfer Patient",
-		width: 100,
+		title: __("Transfer Patient"),
+		size: "large",
 		fields: [
 			{
 				fieldtype: "Link",
-				label: "Leave From",
+				label: __("Leave From"),
 				fieldname: "leave_from",
 				options: "Healthcare Service Unit",
 				reqd: 1,
@@ -405,16 +435,26 @@ let transfer_patient_dialog = function (frm) {
 			},
 			{
 				fieldtype: "Link",
-				label: "Service Unit Type",
+				label: __("Bed Type"),
 				fieldname: "service_unit_type",
 				options: "Healthcare Service Unit Type",
 			},
 			{
+				fieldtype: "Section Break",
+				fieldname: "sb_transfer_bed",
+				label: __("Transfer To Bed"),
+			},
+			{
+				fieldtype: "HTML",
+				fieldname: "bed_picker_host",
+			},
+			{
 				fieldtype: "Link",
-				label: "Transfer To",
+				label: __("Transfer To"),
 				fieldname: "service_unit",
 				options: "Healthcare Service Unit",
 				reqd: 1,
+				hidden: 1,
 			},
 			{
 				fieldtype: "Datetime",
@@ -482,19 +522,11 @@ let transfer_patient_dialog = function (frm) {
 			},
 		};
 	};
-	dialog.fields_dict["service_unit"].get_query = function () {
-		return {
-			query:
-				"healthcare.healthcare.doctype.inpatient_record.inpatient_record.query_allocatable_service_units_for_admission",
-			filters: {
-				patient: frm.doc.patient,
-				company: frm.doc.company,
-				service_unit_type: dialog.get_value("service_unit_type"),
-			},
-		};
-	};
 
 	dialog.show();
+	const transfer_picker = mount_bed_allocation_picker(dialog, frm, {
+		host_field: "bed_picker_host",
+	});
 
 	let transferred_for_procedure = frm.doc.inpatient_occupancies.some(
 		e => e.transferred_for_procedure == 1 && e.left != 1,
@@ -542,6 +574,7 @@ let transfer_patient_dialog = function (frm) {
 		dialog.set_values({
 			service_unit: leave_to_service_unit,
 		});
+		transfer_picker?.set_value(leave_to_service_unit);
 	}
 };
 

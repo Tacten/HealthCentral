@@ -56,6 +56,8 @@ class InpatientBedBoard {
 		this.ward = null;
 		this.allWardsKey = null;
 		this.board_request_id = 0;
+		this.selected_bed = null;
+		this.board_meta = {};
 	}
 
 	show() {
@@ -83,6 +85,7 @@ class InpatientBedBoard {
 					<div class="bed-board-meta text-muted small" data-field="meta"></div>
 				</div>
 				<div class="bed-board-legend" data-field="legend"></div>
+				<div class="bed-board-actions hidden" data-field="actions" role="toolbar"></div>
 				<div class="bed-board-pending-transfers" data-field="pending_transfers"></div>
 				<div class="bed-board-summary" data-field="summary"></div>
 				<div class="bed-board-grid" data-field="grid"></div>
@@ -140,6 +143,7 @@ class InpatientBedBoard {
 		frappe
 			.xcall("healthcare.healthcare.api.bed_board.get_bed_board_context")
 			.then(context => {
+				this.board_meta = context || {};
 				this.refresh_interval_ms =
 					(context.refresh_interval_seconds || 60) * 1000;
 				this.allWardsKey = context.all_wards_key || "__ALL__";
@@ -192,6 +196,7 @@ class InpatientBedBoard {
 				this.render_pending_transfers(data.pending_transfers || []);
 				this.render_summary(data.summary || {});
 				this.render_grid(data.beds || []);
+				this.sync_selected_bed(data.beds || []);
 			})
 			.catch(() => {
 				if (request_id === this.board_request_id) {
@@ -508,8 +513,22 @@ class InpatientBedBoard {
 			  )}</div>`
 			: "";
 
+		const attrs_html =
+			healthcare.bed_allocation_picker?.render_attribute_pills(bed) || "";
+		const attrs_section = attrs_html
+			? `<div class="bed-board-card__attrs">${attrs_html}</div>`
+			: "";
+
+		const selected =
+			this.selected_bed && this.selected_bed.service_unit === bed.service_unit
+				? " bed-board-card--selected"
+				: "";
+
 		return `
-				<article class="bed-board-card bed-board-card--${border_class}">
+				<article class="bed-board-card bed-board-card--selectable bed-board-card--${border_class}${selected}"
+					data-service-unit="${frappe.utils.escape_html(bed.service_unit)}"
+					tabindex="0"
+					role="button">
 					<header class="bed-board-card__header">
 						<a class="bed-board-card__title" href="/app/healthcare-service-unit/${encodeURIComponent(
 							bed.service_unit,
@@ -522,14 +541,138 @@ class InpatientBedBoard {
 					</header>
 					${patient_html}
 					${physical_badge}
+					${attrs_section}
 					${block_html}
 				</article>
 			`;
 	}
 
+	sync_selected_bed(beds) {
+		if (!this.selected_bed) {
+			this.render_action_bar(null);
+			return;
+		}
+		const match = beds.find(b => b.service_unit === this.selected_bed.service_unit);
+		if (match) {
+			this.selected_bed = match;
+			this.render_action_bar(match);
+		} else {
+			this.selected_bed = null;
+			this.render_action_bar(null);
+		}
+	}
+
+	select_bed(bed) {
+		this.selected_bed = bed;
+		this.main_section.find(".bed-board-card").removeClass("bed-board-card--selected");
+		if (bed) {
+			this.main_section
+				.find(`[data-service-unit="${CSS.escape(bed.service_unit)}"]`)
+				.addClass("bed-board-card--selected");
+		}
+		this.render_action_bar(bed);
+	}
+
+	render_action_bar(bed) {
+		const bar = this.main_section.find('[data-field="actions"]');
+		if (!bed) {
+			bar.addClass("hidden").empty();
+			return;
+		}
+		const toolbar = bed.toolbar || {};
+		const buttons = [];
+		if (toolbar.start_maintenance) {
+			buttons.push(
+				`<button type="button" class="btn btn-default btn-sm" data-board-action="maintenance">${__(
+					"Start Maintenance",
+				)}</button>`,
+			);
+		}
+		if (toolbar.block_bed) {
+			buttons.push(
+				`<button type="button" class="btn btn-default btn-sm" data-board-action="block">${__(
+					"Block Bed",
+				)}</button>`,
+			);
+		}
+		if (toolbar.unblock_bed) {
+			buttons.push(
+				`<button type="button" class="btn btn-default btn-sm" data-board-action="unblock">${__(
+					"Unblock Bed",
+				)}</button>`,
+			);
+		}
+		if (this.board_meta.bed_reservation_enabled) {
+			buttons.push(
+				`<button type="button" class="btn btn-default btn-sm" data-board-action="reserve">${__(
+					"Reserve Bed",
+				)}</button>`,
+			);
+		}
+		if (this.board_meta.may_manage_bed_metadata) {
+			buttons.push(
+				`<button type="button" class="btn btn-default btn-sm" data-board-action="attributes">${__(
+					"Edit Attributes",
+				)}</button>`,
+			);
+		}
+		buttons.push(
+			`<button type="button" class="btn btn-default btn-sm" data-board-action="open">${__(
+				"Open Bed Record",
+			)}</button>`,
+		);
+
+		bar.removeClass("hidden").html(`
+			<span class="bed-board-actions__label">${__(
+				"Selected: {0}",
+				[frappe.utils.escape_html(bed.label)],
+			)}</span>
+			<div class="bed-board-actions__buttons">${buttons.join("")}</div>
+		`);
+
+		bar.off("click").on("click", "[data-board-action]", event => {
+			const action = event.currentTarget.getAttribute("data-board-action");
+			const on_done = () => this.load_board();
+			if (action === "block") {
+				healthcare.bed_board_actions.prompt_block(bed.service_unit, on_done);
+			} else if (action === "unblock") {
+				healthcare.bed_board_actions.prompt_unblock(bed.service_unit, on_done);
+			} else if (action === "maintenance") {
+				healthcare.bed_board_actions.prompt_maintenance(bed.service_unit, on_done);
+			} else if (action === "reserve") {
+				healthcare.bed_board_actions.open_reservation_form(bed.service_unit);
+			} else if (action === "attributes") {
+				healthcare.bed_board_actions.prompt_edit_attributes(bed, on_done);
+			} else if (action === "open") {
+				frappe.set_route("Form", "Healthcare Service Unit", bed.service_unit);
+			}
+		});
+	}
+
+	bind_bed_card_events(grid) {
+		const board = this;
+		grid.find(".bed-board-card").on("click", function (event) {
+			if ($(event.target).closest("a").length) {
+				return;
+			}
+			const su = this.getAttribute("data-service-unit");
+			if (!su) {
+				return;
+			}
+			const bed = board._beds_by_unit?.[su];
+			if (bed) {
+				board.select_bed(bed);
+			}
+		});
+	}
+
 	render_grid(beds) {
 		const grid = this.main_section.find('[data-field="grid"]');
 		grid.empty().removeClass("bed-board-grid--loading");
+		this._beds_by_unit = {};
+		beds.forEach(bed => {
+			this._beds_by_unit[bed.service_unit] = bed;
+		});
 
 		if (!beds.length) {
 			const message = this.is_all_wards_view()
@@ -556,9 +699,11 @@ class InpatientBedBoard {
 				);
 				ward_beds.forEach(bed => grid.append(this.render_bed_card(bed)));
 			});
+			this.bind_bed_card_events(grid);
 			return;
 		}
 
 		beds.forEach(bed => grid.append(this.render_bed_card(bed)));
+		this.bind_bed_card_events(grid);
 	}
 }
