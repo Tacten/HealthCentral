@@ -34,6 +34,8 @@ class DiagnosticReport(Document):
 
 	@property
 	def sales_invoice_status(self):
+		if self.ref_doctype != "Sales Invoice" or not self.docname:
+			return None
 		return frappe.db.get_value(self.ref_doctype, self.docname, "status")
 
 
