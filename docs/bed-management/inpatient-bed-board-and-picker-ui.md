@@ -15,6 +15,10 @@ Open **Inpatient Bed Board** from the Healthcare workspace.
 
 Patient **admit and transfer** still start from **Inpatient Record** unless your site adds board shortcuts later.
 
+## Order Admission (Patient Encounter)
+
+On **Patient Encounter**, **Order Admission** shows a **bed capacity strip**: one chip per inpatient **Service Unit Type** with **allocatable / total** counts (same open pool rules as admit). Click a chip to set **Service Unit Type**.
+
 ## Admit and Transfer dialogs
 
 On **Inpatient Record**, **Admit** and **Transfer** show a **tile grid** of beds instead of only a Service Unit link list.

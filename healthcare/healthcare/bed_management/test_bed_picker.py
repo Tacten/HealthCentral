@@ -1,6 +1,9 @@
 # Copyright (c) 2025, Tacten and contributors
 
-from healthcare.healthcare.api.bed_picker import get_bed_allocation_picker
+from healthcare.healthcare.api.bed_picker import (
+	get_bed_allocation_picker,
+	get_service_unit_type_capacity,
+)
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
 from healthcare.tests.utils import HealthcareTestSuite
 
@@ -19,6 +22,18 @@ class TestBedPicker(HealthcareTestSuite):
 		self.assertEqual(row["bed_category"], "ICU")
 		self.assertEqual(row["isolation_level"], "Contact")
 		self.assertEqual(row["gender_suitability"], "Female")
+
+	def test_service_unit_type_capacity_lists_allocatable_counts(self):
+		beds = create_beds("_Test Capacity Ward", count=2)
+		company = beds[0].company
+		patient = self._create_patient("_Test Capacity Patient")
+
+		capacity = get_service_unit_type_capacity(patient, company)
+		bed_type = beds[0].service_unit_type
+		row = next((item for item in capacity if item["service_unit_type"] == bed_type), None)
+		self.assertIsNotNone(row)
+		self.assertGreaterEqual(row["total"], 2)
+		self.assertGreaterEqual(row["allocatable_count"], 2)
 
 	def _create_patient(self, first_name: str) -> str:
 		import frappe

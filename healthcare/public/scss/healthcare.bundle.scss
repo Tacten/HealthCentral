@@ -747,6 +747,38 @@ $nursing-pane-top: 0.85rem;
 }
 
 // Bed allocation picker (admit / transfer) and bed board attribute pills
+.bed-type-capacity-strip__chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--padding-xs);
+	margin-top: var(--padding-xs);
+}
+
+.bed-type-capacity-strip__chips--loading {
+	opacity: 0.55;
+	pointer-events: none;
+}
+
+.bed-type-capacity-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--padding-xs);
+}
+
+.bed-type-capacity-chip--selected {
+	outline: 2px solid var(--primary);
+	border-color: var(--primary);
+}
+
+.bed-type-capacity-chip--full .bed-type-capacity-chip__count {
+	color: var(--red-500);
+	font-weight: var(--weight-semibold);
+}
+
+.bed-type-capacity-chip__count {
+	font-variant-numeric: tabular-nums;
+}
+
 .bed-allocation-picker__grid {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));

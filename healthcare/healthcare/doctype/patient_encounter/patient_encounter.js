@@ -563,6 +563,7 @@ frappe.ui.form.on("Patient Encounter", {
 
 var schedule_inpatient = function (frm) {
 	let service_unit_type = "";
+	let bed_capacity_strip = null;
 	var dialog = new frappe.ui.Dialog({
 		title: "Patient Admission",
 		fields: [
@@ -598,6 +599,14 @@ var schedule_inpatient = function (frm) {
 				label: "Admission Ordered For",
 				fieldname: "admission_ordered_for",
 				default: "Today",
+			},
+			{
+				fieldtype: "Section Break",
+				label: __("Bed capacity"),
+			},
+			{
+				fieldtype: "HTML",
+				fieldname: "bed_capacity_strip_host",
 			},
 			{
 				fieldtype: "Link",
@@ -691,10 +700,29 @@ var schedule_inpatient = function (frm) {
 					}
 				});
 		}
+		if (bed_capacity_strip) {
+			bed_capacity_strip.set_selected(dialog.get_value("service_unit_type"));
+		}
 	};
 
 	dialog.show();
 	dialog.$wrapper.find(".modal-dialog").css("width", "800px");
+
+	if (healthcare.bed_type_capacity?.BedTypeCapacityStrip) {
+		const host = dialog.fields_dict.bed_capacity_strip_host?.$wrapper;
+		if (host) {
+			bed_capacity_strip = new healthcare.bed_type_capacity.BedTypeCapacityStrip({
+				parent: host,
+				patient: frm.doc.patient,
+				company: frm.doc.company,
+				selected_type: dialog.get_value("service_unit_type"),
+				on_select(type) {
+					dialog.set_value("service_unit_type", type);
+				},
+			});
+			bed_capacity_strip.refresh();
+		}
+	}
 };
 
 var schedule_discharge = function (frm) {
