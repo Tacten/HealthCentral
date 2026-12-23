@@ -26,14 +26,18 @@ def user_may_manage_bed_unit_metadata() -> bool:
 	return bool(set(frappe.get_roles()).intersection(BED_METADATA_ADMIN_ROLES))
 
 
-def assert_may_manage_bed_unit_metadata(service_unit: str) -> None:
+def may_manage_bed_unit_metadata(service_unit: str) -> bool:
 	if user_may_manage_bed_unit_metadata():
-		return
+		return True
 
 	from healthcare.healthcare.api.nursing_common import WardScope
 
 	scope = WardScope()
-	if scope.restricted() and service_unit in scope.units():
+	return bool(scope.restricted() and service_unit in scope.units())
+
+
+def assert_may_manage_bed_unit_metadata(service_unit: str) -> None:
+	if may_manage_bed_unit_metadata(service_unit):
 		return
 
 	frappe.throw(_("You do not have permission to manage this bed."), frappe.PermissionError)
@@ -188,3 +192,35 @@ def validate_bed_deactivation_change(
 
 def cint_inpatient(doc) -> bool:
 	return bool(doc.inpatient_occupancy) and not bool(doc.is_group)
+
+
+@frappe.whitelist()
+def update_inpatient_bed_attributes(
+	service_unit: str,
+	bed_category: str | None = None,
+	isolation_level: str | None = None,
+	gender_suitability: str | None = None,
+) -> str:
+	"""Ward-facing API to update permlevel-1 bed metadata from the bed board."""
+	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
+	if not cint_inpatient(doc):
+		frappe.throw(_("Operational metadata applies only to inpatient beds."), title=_("Invalid Bed"))
+
+	assert_may_manage_bed_unit_metadata(service_unit)
+
+	updates: dict[str, str | None] = {}
+	if bed_category is not None:
+		updates["bed_category"] = bed_category
+	if isolation_level is not None:
+		updates["isolation_level"] = isolation_level
+	if gender_suitability is not None:
+		updates["gender_suitability"] = gender_suitability
+	if not updates:
+		frappe.throw(_("No attributes were provided to update."), title=_("Nothing to save"))
+
+	for fieldname, value in updates.items():
+		setattr(doc, fieldname, value or "")
+
+	# Ward nurses may update permlevel-1 metadata without HSU write role.
+	doc.save(ignore_permissions=True)
+	return doc.name

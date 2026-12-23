@@ -9,7 +9,15 @@ from frappe import _
 from frappe.utils import now_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.api.nursing_common import WardScope
-from healthcare.healthcare.bed_management.bed_block import latest_block_reason, user_may_view_block_reason
+from healthcare.healthcare.bed_management.bed_block import (
+	build_bed_management_toolbars,
+	latest_block_reason,
+	user_may_view_block_reason,
+)
+from healthcare.healthcare.bed_management.bed_unit_policy import may_manage_bed_unit_metadata
+from healthcare.healthcare.bed_management.inpatient_ward_access import (
+	has_healthcare_service_unit_permission,
+)
 from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, READY, RESERVED, VACANT
 
 # Board pill label when a patient is in the bed but operational readiness was not updated.
@@ -117,6 +125,10 @@ def _beds_in_ward(ward: str) -> list[dict]:
 			"healthcare_service_unit_name",
 			"operational_readiness",
 			"occupancy_status",
+			"bed_category",
+			"isolation_level",
+			"gender_suitability",
+			"bed_unit_deactivated",
 		],
 		order_by="lft asc",
 	)
@@ -240,6 +252,7 @@ def get_bed_board_context() -> dict:
 	wards = selectable_wards()
 	default_ward = default_ward_name()
 	scope = WardScope()
+	reservation_enabled = bool(frappe.db.get_single_value("Healthcare Settings", "bed_reservation_enabled"))
 	return {
 		"wards": wards,
 		"default_ward": default_ward,
@@ -247,6 +260,8 @@ def get_bed_board_context() -> dict:
 		"ward_restricted": scope.restricted() and not user_may_pick_any_ward(),
 		"may_pick_ward": user_may_pick_any_ward() or not scope.restricted() or len(wards) > 1,
 		"refresh_interval_seconds": 60,
+		"may_manage_bed_metadata": False,
+		"bed_reservation_enabled": reservation_enabled,
 	}
 
 
@@ -277,6 +292,16 @@ def _beds_for_board(ward: str) -> list[dict]:
 	return beds
 
 
+def _filter_beds_for_board_user(beds: list) -> list:
+	"""Drop inpatient beds the current user cannot read (e.g. sibling beds in a ward)."""
+	filtered: list = []
+	for bed in beds:
+		if has_healthcare_service_unit_permission(bed, "read") is False:
+			continue
+		filtered.append(bed)
+	return filtered
+
+
 @frappe.whitelist()
 def get_bed_board(ward: str) -> dict:
 	_assert_board_access()
@@ -288,10 +313,23 @@ def get_bed_board(ward: str) -> dict:
 
 		expire_due_bed_reservations()
 
-	beds = _beds_for_board(ward)
+	beds = _filter_beds_for_board_user(_beds_for_board(ward))
 	bed_names = [bed.name for bed in beds]
 	occupancy_map = _occupancy_by_bed(bed_names)
 	reservation_map = _active_reservations_by_bed(bed_names)
+	bed_rows = [
+		{
+			"name": bed.name,
+			"inpatient_occupancy": 1,
+			"is_group": 0,
+			"operational_readiness": bed.operational_readiness,
+			"occupancy_status": bed.occupancy_status,
+		}
+		for bed in beds
+	]
+	toolbar_map = build_bed_management_toolbars(
+		bed_rows, occupied_service_units=frozenset(occupancy_map.keys())
+	)
 	board_rows: list[dict] = []
 
 	for bed in beds:
@@ -300,10 +338,16 @@ def get_bed_board(ward: str) -> dict:
 			"label": bed.healthcare_service_unit_name or bed.name,
 			"operational_readiness": bed.operational_readiness or VACANT,
 			"occupancy_status": bed.occupancy_status,
+			"bed_category": bed.get("bed_category") or "General",
+			"isolation_level": bed.get("isolation_level") or "None",
+			"gender_suitability": bed.get("gender_suitability") or "Any",
+			"bed_unit_deactivated": bool(bed.get("bed_unit_deactivated")),
 			"ward": bed.get("board_ward"),
 			"ward_label": bed.get("board_ward_label"),
 			"occupancy": None,
 			"reservation": reservation_map.get(bed.name),
+			"toolbar": toolbar_map.get(bed.name, {"start_maintenance": 0, "block_bed": 0, "unblock_bed": 0}),
+			"may_manage_bed_metadata": may_manage_bed_unit_metadata(bed.name),
 		}
 		occ = occupancy_map.get(bed.name)
 		if occ:
