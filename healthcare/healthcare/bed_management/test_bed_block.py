@@ -9,15 +9,37 @@ from healthcare.healthcare.bed_management.bed_block import (
 	get_bed_management_toolbar,
 	unblock_bed,
 )
-from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, CLEANING, VACANT
+from healthcare.healthcare.bed_management.operational_readiness import (
+	BLOCKED,
+	CLEANING,
+	VACANT,
+	assert_bed_unoccupied_for_operational_hold,
+)
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
-from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient
+from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, discharge_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.tests.test_chart_access import NURSE
 from healthcare.tests.utils import HealthcareTestSuite
 
 
 class TestBedBlock(HealthcareTestSuite):
+	_patient_sequence = 0
+
+	@classmethod
+	def _create_test_patient(cls) -> str:
+		TestBedBlock._patient_sequence += 1
+		first_name = f"_Test Block Patient {TestBedBlock._patient_sequence}-{frappe.generate_hash(length=6)}"
+		patient = frappe.get_doc(
+			{
+				"doctype": "Patient",
+				"first_name": first_name,
+				"sex": "Male",
+				"customer_group": "Individual",
+			}
+		)
+		patient.insert(ignore_permissions=True)
+		return patient.name
+
 	def test_block_and_unblock_record_audit_history(self):
 		bed = create_beds("_Test Block Audit")[0]
 		block_bed(bed.name, "Isolation precaution")
@@ -34,6 +56,40 @@ class TestBedBlock(HealthcareTestSuite):
 		unblock_bed(bed.name, "Precaution lifted")
 		self.assertEqual(
 			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"), VACANT
+		)
+
+	def test_block_rejects_physically_occupied_bed(self):
+		bed = create_beds("_Test Block Occupied")[0]
+		patient = self._create_test_patient()
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, frappe.utils.now_datetime())
+
+		with self.assertRaises(frappe.ValidationError):
+			assert_bed_unoccupied_for_operational_hold(bed.name)
+		with self.assertRaises(frappe.ValidationError):
+			block_bed(bed.name, "Should not block while occupied")
+
+		toolbar = get_bed_management_toolbar(bed.name)
+		self.assertEqual(toolbar["block_bed"], 0)
+		self.assertEqual(toolbar["start_maintenance"], 0)
+
+	def test_discharge_after_legacy_blocked_state_enters_cleaning(self):
+		frappe.db.set_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required", 1)
+		frappe.db.set_single_value("Healthcare Settings", "allow_discharge_despite_unbilled_services", 1)
+		bed = create_beds("_Test Discharge From Blocked")[0]
+		patient = self._create_test_patient()
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, frappe.utils.now_datetime())
+		# Legacy inconsistent state: blocked while patient still in bed.
+		frappe.db.set_value("Healthcare Service Unit", bed.name, "operational_readiness", BLOCKED)
+
+		discharge_patient(ip_record)
+		self.assertEqual(
+			frappe.db.get_value("Healthcare Service Unit", bed.name, "operational_readiness"), CLEANING
 		)
 
 	def test_block_rejects_invalid_source_state(self):

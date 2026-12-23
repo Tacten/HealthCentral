@@ -27,6 +27,8 @@ OPERATIONAL_STATES = (
 
 PROTECTED_STATES = frozenset({RESERVED, HELD_FOR_RETURN})
 
+OPERATIONAL_HOLD_STATES = frozenset({MAINTENANCE, BLOCKED})
+
 VACANT_READY = (VACANT, READY)
 
 OPERATIONAL_READINESS_ADMIN_ROLES = (
@@ -54,6 +56,9 @@ def _build_allowed_transitions() -> set[tuple[str, str]]:
 		allowed.add((HELD_FOR_RETURN, target))
 
 	allowed.add((HELD_FOR_RETURN, CLEANING))
+	# Post-discharge turnover when the bed was blocked or under maintenance in error.
+	allowed.add((BLOCKED, CLEANING))
+	allowed.add((MAINTENANCE, CLEANING))
 
 	return allowed
 
@@ -114,6 +119,19 @@ def validate_state_for_physical_occupancy(service_unit: str, state: str) -> None
 			).format(frappe.bold(state)),
 			title=_("Patient Physically Present"),
 		)
+
+
+def assert_bed_unoccupied_for_operational_hold(service_unit: str) -> None:
+	"""Block maintenance / administrative holds while a patient is still in the bed."""
+	if not bed_has_active_assignment(service_unit):
+		return
+	frappe.throw(
+		_(
+			"Cannot block or start maintenance on this bed while a patient is physically present. "
+			"Transfer or discharge the patient first."
+		),
+		title=_("Patient Physically Present"),
+	)
 
 
 def user_may_edit_operational_readiness() -> bool:
@@ -318,6 +336,8 @@ def validate_operational_readiness_update(
 
 	validate_transition(from_state, to_state)
 	validate_transition_reason(from_state, to_state, reason)
+	if to_state in OPERATIONAL_HOLD_STATES:
+		assert_bed_unoccupied_for_operational_hold(service_unit)
 	if from_state == CLEANING and to_state in VACANT_READY:
 		from healthcare.healthcare.bed_management.bed_unit_policy import bed_has_open_housekeeping_task
 
