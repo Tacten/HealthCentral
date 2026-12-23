@@ -77,6 +77,9 @@ class BedAllocationPicker {
 	set_service_unit_type(service_unit_type) {
 		this.service_unit_type = service_unit_type || null;
 		this.selected_service_unit = null;
+		if (this.on_change) {
+			this.on_change(null);
+		}
 		this.refresh();
 	}
 

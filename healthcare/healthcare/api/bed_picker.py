@@ -10,6 +10,10 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	VACANT,
 	is_bed_in_open_allocatable_pool,
 )
+from healthcare.healthcare.bed_management.ward_scope import (
+	nursing_ward_scope_applies,
+	user_may_view_service_unit,
+)
 
 
 def _bed_row_fields() -> list[str]:
@@ -74,6 +78,8 @@ def get_bed_allocation_picker(patient: str, company: str, service_unit_type: str
 	beds = frappe.get_all(
 		"Healthcare Service Unit", filters=filters, fields=_bed_row_fields(), order_by="name asc"
 	)
+	if nursing_ward_scope_applies():
+		beds = [bed for bed in beds if user_may_view_service_unit(bed["name"])]
 	rows = [_build_picker_bed_row(bed, patient=patient) for bed in beds]
 	allocatable_count = sum(1 for row in rows if row["allocatable"])
 	return {

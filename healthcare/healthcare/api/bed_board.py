@@ -14,7 +14,7 @@ from healthcare.healthcare.bed_management.bed_block import (
 	latest_block_reason,
 	user_may_view_block_reason,
 )
-from healthcare.healthcare.bed_management.bed_unit_policy import user_may_manage_bed_unit_metadata
+from healthcare.healthcare.bed_management.bed_unit_policy import may_manage_bed_unit_metadata
 from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, READY, RESERVED, VACANT
 
 # Board pill label when a patient is in the bed but operational readiness was not updated.
@@ -257,7 +257,7 @@ def get_bed_board_context() -> dict:
 		"ward_restricted": scope.restricted() and not user_may_pick_any_ward(),
 		"may_pick_ward": user_may_pick_any_ward() or not scope.restricted() or len(wards) > 1,
 		"refresh_interval_seconds": 60,
-		"may_manage_bed_metadata": user_may_manage_bed_unit_metadata(),
+		"may_manage_bed_metadata": False,
 		"bed_reservation_enabled": reservation_enabled,
 	}
 
@@ -321,6 +321,7 @@ def get_bed_board(ward: str) -> dict:
 			"occupancy": None,
 			"reservation": reservation_map.get(bed.name),
 			"toolbar": get_bed_management_toolbar(bed.name),
+			"may_manage_bed_metadata": may_manage_bed_unit_metadata(bed.name),
 		}
 		occ = occupancy_map.get(bed.name)
 		if occ:

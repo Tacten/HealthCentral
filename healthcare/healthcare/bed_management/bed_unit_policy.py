@@ -26,14 +26,18 @@ def user_may_manage_bed_unit_metadata() -> bool:
 	return bool(set(frappe.get_roles()).intersection(BED_METADATA_ADMIN_ROLES))
 
 
-def assert_may_manage_bed_unit_metadata(service_unit: str) -> None:
+def may_manage_bed_unit_metadata(service_unit: str) -> bool:
 	if user_may_manage_bed_unit_metadata():
-		return
+		return True
 
 	from healthcare.healthcare.api.nursing_common import WardScope
 
 	scope = WardScope()
-	if scope.restricted() and service_unit in scope.units():
+	return bool(scope.restricted() and service_unit in scope.units())
+
+
+def assert_may_manage_bed_unit_metadata(service_unit: str) -> None:
+	if may_manage_bed_unit_metadata(service_unit):
 		return
 
 	frappe.throw(_("You do not have permission to manage this bed."), frappe.PermissionError)
@@ -217,5 +221,6 @@ def update_inpatient_bed_attributes(
 	for fieldname, value in updates.items():
 		setattr(doc, fieldname, value or "")
 
-	doc.save()
+	# Ward nurses may update permlevel-1 metadata without HSU write role.
+	doc.save(ignore_permissions=True)
 	return doc.name

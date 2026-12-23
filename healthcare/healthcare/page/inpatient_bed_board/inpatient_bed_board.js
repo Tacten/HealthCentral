@@ -611,7 +611,7 @@ class InpatientBedBoard {
 				)}</button>`,
 			);
 		}
-		if (this.board_meta.may_manage_bed_metadata) {
+		if (bed.may_manage_bed_metadata) {
 			buttons.push(
 				`<button type="button" class="btn btn-default btn-sm" data-board-action="attributes">${__(
 					"Edit Attributes",
@@ -655,11 +655,11 @@ class InpatientBedBoard {
 
 	bind_bed_card_events(grid) {
 		const board = this;
-		grid.find(".bed-board-card").on("click", function (event) {
+		const select_from_card = (card, event) => {
 			if ($(event.target).closest("a").length) {
 				return;
 			}
-			const su = this.getAttribute("data-service-unit");
+			const su = card.getAttribute("data-service-unit");
 			if (!su) {
 				return;
 			}
@@ -667,6 +667,16 @@ class InpatientBedBoard {
 			if (bed) {
 				board.select_bed(bed);
 			}
+		};
+		grid.find(".bed-board-card").on("click", function (event) {
+			select_from_card(this, event);
+		});
+		grid.find(".bed-board-card").on("keydown", function (event) {
+			if (event.key !== "Enter" && event.key !== " ") {
+				return;
+			}
+			event.preventDefault();
+			select_from_card(this, event);
 		});
 	}
 
