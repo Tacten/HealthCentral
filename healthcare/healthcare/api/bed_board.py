@@ -19,11 +19,12 @@ from healthcare.healthcare.bed_management.inpatient_ward_access import (
 	has_healthcare_service_unit_permission,
 )
 from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, READY, RESERVED, VACANT
+from healthcare.healthcare.bed_management.ward_scope import BED_ADMIN_ROLE
 
 # Board pill label when a patient is in the bed but operational readiness was not updated.
 BOARD_OCCUPIED = "Occupied"
 
-BED_BOARD_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
+BED_BOARD_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager", BED_ADMIN_ROLE})
 BOARD_ROLES = BED_BOARD_ADMIN_ROLES | {"Nursing User", "Physician"}
 ALL_WARDS_KEY = "__ALL__"
 
@@ -74,6 +75,30 @@ def resolve_board_ward(service_unit: str) -> str | None:
 	return unit.name
 
 
+def list_innermost_ward_groups() -> list[dict]:
+	"""Leaf group Healthcare Service Units (wards), with or without beds."""
+	wards = frappe.db.sql(
+		"""
+		select grp.name, grp.healthcare_service_unit_name as label
+		from `tabHealthcare Service Unit` grp
+		where grp.is_group = 1
+			and not exists (
+				select 1
+				from `tabHealthcare Service Unit` inner_grp
+				where inner_grp.is_group = 1
+					and inner_grp.lft > grp.lft and inner_grp.rgt < grp.rgt
+			)
+		order by grp.lft asc
+		""",
+		as_dict=True,
+	)
+	return [
+		ward
+		for ward in wards
+		if not (ward.get("label") or ward.get("name") or "").startswith("All Healthcare Service Units")
+	]
+
+
 def list_wards_with_beds() -> list[dict]:
 	"""Innermost ward group nodes that contain at least one inpatient bed."""
 	return frappe.db.sql(
@@ -98,7 +123,10 @@ def list_wards_with_beds() -> list[dict]:
 
 def selectable_wards() -> list[dict]:
 	scope = WardScope()
-	wards = list_wards_with_beds()
+	if _user_may_create_inpatient_bed():
+		wards = list_innermost_ward_groups()
+	else:
+		wards = list_wards_with_beds()
 	if user_may_pick_any_ward() or not scope.restricted():
 		return wards
 	return [ward for ward in wards if scope.may_view_ward(ward.name)]
