@@ -12,6 +12,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	OPERATIONAL_READINESS_ADMIN_ROLES,
 	VACANT,
 	VACANT_READY,
+	assert_bed_unoccupied_for_operational_hold,
 	bed_has_active_assignment,
 	transition_operational_readiness,
 	validate_operational_readiness_update,
@@ -171,10 +172,6 @@ def block_bed(service_unit: str, reason: str) -> str:
 			_("Only beds that are Vacant or Ready for allocation can be blocked administratively."),
 			title=_("Invalid Block"),
 		)
-
-	from healthcare.healthcare.bed_management.operational_readiness import (
-		assert_bed_unoccupied_for_operational_hold,
-	)
 
 	assert_bed_unoccupied_for_operational_hold(service_unit)
 

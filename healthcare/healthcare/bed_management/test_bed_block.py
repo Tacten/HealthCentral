@@ -9,9 +9,13 @@ from healthcare.healthcare.bed_management.bed_block import (
 	get_bed_management_toolbar,
 	unblock_bed,
 )
-from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, CLEANING, VACANT
+from healthcare.healthcare.bed_management.operational_readiness import (
+	BLOCKED,
+	CLEANING,
+	VACANT,
+	assert_bed_unoccupied_for_operational_hold,
+)
 from healthcare.healthcare.doctype.healthcare_service_unit.test_healthcare_service_unit import create_beds
-from healthcare.healthcare.bed_management.operational_readiness import assert_bed_unoccupied_for_operational_hold
 from healthcare.healthcare.doctype.inpatient_record.inpatient_record import admit_patient, discharge_patient
 from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import create_inpatient
 from healthcare.tests.test_chart_access import NURSE
