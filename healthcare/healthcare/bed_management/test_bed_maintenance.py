@@ -68,6 +68,17 @@ class TestBedMaintenance(HealthcareTestSuite):
 			"name",
 		)
 
+	def test_start_maintenance_rejects_physically_occupied_bed(self):
+		bed = create_beds("_Test Maint Occupied")[0]
+		patient = _patient_for_admission()
+		ip_record = create_inpatient(patient)
+		ip_record.expected_length_of_stay = 0
+		ip_record.save(ignore_permissions=True)
+		admit_patient(ip_record, bed.name, frappe.utils.now_datetime())
+
+		with self.assertRaises(frappe.ValidationError):
+			start_bed_maintenance(bed.name, "Should not start while occupied")
+
 	def test_start_maintenance_hold_creates_task(self):
 		bed = create_beds("_Test Maint Hold API")[0]
 		task_name = start_maintenance_hold(bed.name, "Scheduled repair")

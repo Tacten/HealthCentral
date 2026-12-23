@@ -12,6 +12,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	OPERATIONAL_READINESS_ADMIN_ROLES,
 	VACANT,
 	VACANT_READY,
+	bed_has_active_assignment,
 	transition_operational_readiness,
 	validate_operational_readiness_update,
 )
@@ -68,7 +69,8 @@ def get_bed_management_toolbar(service_unit: str) -> dict:
 
 	readiness = meta.operational_readiness or VACANT
 	toolbar = {**empty, "operational_readiness": readiness}
-	if readiness in VACANT_READY:
+	occupied = bed_has_active_assignment(service_unit)
+	if readiness in VACANT_READY and not occupied:
 		if _user_may_start_maintenance_on_bed(service_unit):
 			toolbar["start_maintenance"] = 1
 		if user_may_block_or_unblock_bed(service_unit):
@@ -169,6 +171,12 @@ def block_bed(service_unit: str, reason: str) -> str:
 			_("Only beds that are Vacant or Ready for allocation can be blocked administratively."),
 			title=_("Invalid Block"),
 		)
+
+	from healthcare.healthcare.bed_management.operational_readiness import (
+		assert_bed_unoccupied_for_operational_hold,
+	)
+
+	assert_bed_unoccupied_for_operational_hold(service_unit)
 
 	return _apply_operational_transition(service_unit, BLOCKED, reason, check_permission=False)
 

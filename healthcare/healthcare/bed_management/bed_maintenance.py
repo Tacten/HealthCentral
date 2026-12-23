@@ -12,6 +12,7 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 	READY,
 	VACANT,
 	VACANT_READY,
+	assert_bed_unoccupied_for_operational_hold,
 	validate_transition,
 )
 
@@ -199,6 +200,8 @@ def start_bed_maintenance(service_unit: str, reason: str, expected_end_on: str |
 			_("Maintenance can only start from Vacant or Ready for allocation."),
 			title=_("Invalid Maintenance Start"),
 		)
+
+	assert_bed_unoccupied_for_operational_hold(service_unit)
 
 	started_on = now_datetime()
 	task = frappe.get_doc(
