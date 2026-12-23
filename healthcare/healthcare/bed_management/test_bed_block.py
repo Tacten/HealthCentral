@@ -39,6 +39,7 @@ class TestBedBlock(HealthcareTestSuite):
 		)
 		patient.insert(ignore_permissions=True)
 		return patient.name
+
 	def test_block_and_unblock_record_audit_history(self):
 		bed = create_beds("_Test Block Audit")[0]
 		block_bed(bed.name, "Isolation precaution")
