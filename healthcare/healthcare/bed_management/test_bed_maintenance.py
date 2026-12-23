@@ -27,16 +27,6 @@ from healthcare.healthcare.doctype.inpatient_record.test_inpatient_record import
 from healthcare.tests.utils import HealthcareTestSuite
 
 
-def _patient_for_admission() -> str:
-	for patient_name in frappe.get_all("Patient", pluck="name"):
-		if not frappe.db.exists(
-			"Inpatient Record",
-			{"patient": patient_name, "status": ["in", ["Admitted", "Admission Scheduled"]]},
-		):
-			return patient_name
-	raise AssertionError("No patient available for a new admission in test data")
-
-
 def _ensure_user_without_maintenance_role(email: str) -> str:
 	if not frappe.db.exists("User", email):
 		frappe.get_doc(
@@ -54,6 +44,25 @@ def _ensure_user_without_maintenance_role(email: str) -> str:
 
 
 class TestBedMaintenance(HealthcareTestSuite):
+	_patient_sequence = 0
+
+	@classmethod
+	def _create_test_patient(cls) -> str:
+		TestBedMaintenance._patient_sequence += 1
+		first_name = (
+			f"_Test Maint Patient {TestBedMaintenance._patient_sequence}-{frappe.generate_hash(length=6)}"
+		)
+		patient = frappe.get_doc(
+			{
+				"doctype": "Patient",
+				"first_name": first_name,
+				"sex": "Male",
+				"customer_group": "Individual",
+			}
+		)
+		patient.insert(ignore_permissions=True)
+		return patient.name
+
 	def setUp(self):
 		super().setUp()
 		if not frappe.db.exists("Role", "Maintenance User"):
@@ -70,7 +79,7 @@ class TestBedMaintenance(HealthcareTestSuite):
 
 	def test_start_maintenance_rejects_physically_occupied_bed(self):
 		bed = create_beds("_Test Maint Occupied")[0]
-		patient = _patient_for_admission()
+		patient = self._create_test_patient()
 		ip_record = create_inpatient(patient)
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
@@ -426,7 +435,7 @@ class TestBedMaintenance(HealthcareTestSuite):
 	def test_admit_rejects_maintenance_bed(self):
 		bed = create_beds("_Test Maint Admit")[0]
 		start_bed_maintenance(bed.name, "Fixture repair")
-		ip_record = create_inpatient(_patient_for_admission())
+		ip_record = create_inpatient(self._create_test_patient())
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
 		with self.assertRaises(frappe.ValidationError):

@@ -22,17 +22,23 @@ from healthcare.tests.test_chart_access import NURSE
 from healthcare.tests.utils import HealthcareTestSuite
 
 
-def _patient_for_admission() -> str:
-	for patient_name in frappe.get_all("Patient", pluck="name"):
-		if not frappe.db.exists(
-			"Inpatient Record",
-			{"patient": patient_name, "status": ["in", ["Admitted", "Admission Scheduled"]]},
-		):
-			return patient_name
-	raise AssertionError("No patient available for a new admission in test data")
-
-
 class TestBedBlock(HealthcareTestSuite):
+	_patient_sequence = 0
+
+	@classmethod
+	def _create_test_patient(cls) -> str:
+		TestBedBlock._patient_sequence += 1
+		first_name = f"_Test Block Patient {TestBedBlock._patient_sequence}-{frappe.generate_hash(length=6)}"
+		patient = frappe.get_doc(
+			{
+				"doctype": "Patient",
+				"first_name": first_name,
+				"sex": "Male",
+				"customer_group": "Individual",
+			}
+		)
+		patient.insert(ignore_permissions=True)
+		return patient.name
 	def test_block_and_unblock_record_audit_history(self):
 		bed = create_beds("_Test Block Audit")[0]
 		block_bed(bed.name, "Isolation precaution")
@@ -53,7 +59,7 @@ class TestBedBlock(HealthcareTestSuite):
 
 	def test_block_rejects_physically_occupied_bed(self):
 		bed = create_beds("_Test Block Occupied")[0]
-		patient = _patient_for_admission()
+		patient = self._create_test_patient()
 		ip_record = create_inpatient(patient)
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
@@ -72,7 +78,7 @@ class TestBedBlock(HealthcareTestSuite):
 		frappe.db.set_single_value("Healthcare Settings", "bed_post_discharge_cleaning_required", 1)
 		frappe.db.set_single_value("Healthcare Settings", "allow_discharge_despite_unbilled_services", 1)
 		bed = create_beds("_Test Discharge From Blocked")[0]
-		patient = _patient_for_admission()
+		patient = self._create_test_patient()
 		ip_record = create_inpatient(patient)
 		ip_record.expected_length_of_stay = 0
 		ip_record.save(ignore_permissions=True)
