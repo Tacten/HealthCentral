@@ -39,8 +39,17 @@ healthcare.bed_board_actions.prompt_unblock = function (service_unit, on_done) {
 healthcare.bed_board_actions.prompt_maintenance = function (service_unit, on_done) {
 	frappe.prompt(
 		[
-			{ fieldname: "reason", fieldtype: "Small Text", label: __("Reason"), reqd: 1 },
-			{ fieldname: "expected_end_on", fieldtype: "Datetime", label: __("Expected End") },
+			{
+				fieldname: "reason",
+				fieldtype: "Small Text",
+				label: __("Reason"),
+				reqd: 1,
+			},
+			{
+				fieldname: "expected_end_on",
+				fieldtype: "Datetime",
+				label: __("Expected End"),
+			},
 		],
 		values => {
 			frappe.call({
@@ -94,8 +103,7 @@ healthcare.bed_board_actions.prompt_edit_attributes = function (bed, on_done) {
 		],
 		values => {
 			frappe.call({
-				method:
-					"healthcare.healthcare.bed_management.bed_unit_policy.update_inpatient_bed_attributes",
+				method: "healthcare.healthcare.bed_management.bed_unit_policy.update_inpatient_bed_attributes",
 				args: {
 					service_unit: bed.service_unit,
 					bed_category: values.bed_category,
@@ -104,7 +112,10 @@ healthcare.bed_board_actions.prompt_edit_attributes = function (bed, on_done) {
 				},
 				freeze: true,
 				callback() {
-					frappe.show_alert({ message: __("Bed attributes updated"), indicator: "green" });
+					frappe.show_alert({
+						message: __("Bed attributes updated"),
+						indicator: "green",
+					});
 					on_done?.();
 				},
 			});

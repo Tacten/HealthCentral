@@ -564,7 +564,9 @@ class InpatientBedBoard {
 
 	select_bed(bed) {
 		this.selected_bed = bed;
-		this.main_section.find(".bed-board-card").removeClass("bed-board-card--selected");
+		this.main_section
+			.find(".bed-board-card")
+			.removeClass("bed-board-card--selected");
 		if (bed) {
 			this.main_section
 				.find(`[data-service-unit="${CSS.escape(bed.service_unit)}"]`)
@@ -623,10 +625,9 @@ class InpatientBedBoard {
 		);
 
 		bar.removeClass("hidden").html(`
-			<span class="bed-board-actions__label">${__(
-				"Selected: {0}",
-				[frappe.utils.escape_html(bed.label)],
-			)}</span>
+			<span class="bed-board-actions__label">${__("Selected: {0}", [
+				frappe.utils.escape_html(bed.label),
+			])}</span>
 			<div class="bed-board-actions__buttons">${buttons.join("")}</div>
 		`);
 
@@ -638,7 +639,10 @@ class InpatientBedBoard {
 			} else if (action === "unblock") {
 				healthcare.bed_board_actions.prompt_unblock(bed.service_unit, on_done);
 			} else if (action === "maintenance") {
-				healthcare.bed_board_actions.prompt_maintenance(bed.service_unit, on_done);
+				healthcare.bed_board_actions.prompt_maintenance(
+					bed.service_unit,
+					on_done,
+				);
 			} else if (action === "reserve") {
 				healthcare.bed_board_actions.open_reservation_form(bed.service_unit);
 			} else if (action === "attributes") {

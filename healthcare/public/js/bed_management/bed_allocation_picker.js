@@ -33,7 +33,9 @@ healthcare.bed_allocation_picker.render_attribute_pills = function (bed) {
 	return pills
 		.map(
 			pill =>
-				`<span class="bed-attr-pill ${pill.css}">${frappe.utils.escape_html(pill.label)}</span>`,
+				`<span class="bed-attr-pill ${pill.css}">${frappe.utils.escape_html(
+					pill.label,
+				)}</span>`,
 		)
 		.join("");
 };
@@ -43,7 +45,14 @@ healthcare.bed_allocation_picker.indicator_for = function (display_readiness) {
 };
 
 class BedAllocationPicker {
-	constructor({ parent, patient, company, service_unit_type, on_change, allocatable_only = true }) {
+	constructor({
+		parent,
+		patient,
+		company,
+		service_unit_type,
+		on_change,
+		allocatable_only = true,
+	}) {
 		this.$parent = $(parent);
 		this.patient = patient;
 		this.company = company;
@@ -115,9 +124,7 @@ class BedAllocationPicker {
 		const total = data.total || 0;
 		const alloc = data.allocatable_count || 0;
 		const type_label = this.service_unit_type || __("All bed types");
-		this.$meta.text(
-			__("{0} — {1}/{2} allocatable", [type_label, alloc, total]),
-		);
+		this.$meta.text(__("{0} — {1}/{2} allocatable", [type_label, alloc, total]));
 
 		if (!beds.length) {
 			this.$grid.empty();
@@ -138,7 +145,9 @@ class BedAllocationPicker {
 				return;
 			}
 			this.selected_service_unit = su;
-			this.$grid.find(".bed-picker-tile").removeClass("bed-picker-tile--selected");
+			this.$grid
+				.find(".bed-picker-tile")
+				.removeClass("bed-picker-tile--selected");
 			$(tile).addClass("bed-picker-tile--selected");
 			this.on_change?.(su);
 		});
@@ -152,14 +161,17 @@ class BedAllocationPicker {
 	}
 
 	render_tile(bed) {
-		const readiness = bed.display_readiness || bed.operational_readiness || "Vacant";
+		const readiness =
+			bed.display_readiness || bed.operational_readiness || "Vacant";
 		const color = healthcare.bed_allocation_picker.indicator_for(readiness);
 		const disabled = !bed.allocatable;
 		const pills = healthcare.bed_allocation_picker.render_attribute_pills(bed);
 		const icon = frappe.utils.icon("bed", "md");
 		return `
 			<button type="button"
-				class="bed-picker-tile bed-picker-tile--${color}${disabled ? " bed-picker-tile--disabled" : ""}"
+				class="bed-picker-tile bed-picker-tile--${color}${
+					disabled ? " bed-picker-tile--disabled" : ""
+				}"
 				data-service-unit="${frappe.utils.escape_html(bed.service_unit)}"
 				${disabled ? "disabled" : ""}>
 				<span class="bed-picker-tile__icon">${icon}</span>
