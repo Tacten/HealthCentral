@@ -6,6 +6,7 @@ from healthcare.healthcare.api.bed_board import get_bed_board
 from healthcare.healthcare.bed_management.bed_block import (
 	assert_bed_available_for_reservation,
 	block_bed,
+	build_bed_management_toolbars,
 	get_bed_management_toolbar,
 	unblock_bed,
 )
@@ -141,6 +142,19 @@ class TestBedBlock(HealthcareTestSuite):
 		data = get_bed_board(ward)
 		row = next(r for r in data["beds"] if r["service_unit"] == bed.name)
 		self.assertEqual(row["block_reason"], "Visible on board")
+
+	def test_bulk_toolbar_matches_single_bed_api(self):
+		bed = create_beds("_Test Bulk Toolbar")[0]
+		row = {
+			"name": bed.name,
+			"inpatient_occupancy": 1,
+			"is_group": 0,
+			"operational_readiness": bed.operational_readiness,
+			"occupancy_status": bed.occupancy_status,
+		}
+		bulk = build_bed_management_toolbars([row])[bed.name]
+		single = get_bed_management_toolbar(bed.name)
+		self.assertEqual(bulk, single)
 
 	def test_ward_nurse_may_block_assigned_bed(self):
 		from frappe.permissions import add_user_permission

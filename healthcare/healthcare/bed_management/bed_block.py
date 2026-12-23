@@ -54,23 +54,28 @@ def _user_may_start_maintenance_on_bed(service_unit: str) -> bool:
 	return True
 
 
-@frappe.whitelist()
-def get_bed_management_toolbar(service_unit: str) -> dict:
-	"""Desk toolbar flags for HSU bed actions (permlevel-1 safe for ward nurses)."""
-	frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
-	meta = frappe.db.get_value(
-		"Healthcare Service Unit",
-		service_unit,
-		["inpatient_occupancy", "is_group", "operational_readiness"],
-		as_dict=True,
-	)
-	empty = {"start_maintenance": 0, "block_bed": 0, "unblock_bed": 0}
-	if not meta or not meta.inpatient_occupancy or meta.is_group:
-		return empty
+_TOOLBAR_EMPTY = {"start_maintenance": 0, "block_bed": 0, "unblock_bed": 0}
 
-	readiness = meta.operational_readiness or VACANT
-	toolbar = {**empty, "operational_readiness": readiness}
-	occupied = bed_has_active_assignment(service_unit)
+
+def _bed_row_is_inpatient_leaf(bed: dict) -> bool:
+	return bool(bed.get("inpatient_occupancy")) and not bool(bed.get("is_group"))
+
+
+def _is_bed_occupied_for_toolbar(
+	service_unit: str,
+	*,
+	occupancy_status: str | None,
+	occupied_service_units: frozenset[str],
+) -> bool:
+	if service_unit in occupied_service_units:
+		return True
+	return bed_has_active_assignment(service_unit, occupancy_status=occupancy_status)
+
+
+def _toolbar_for_bed_row(bed: dict, *, occupied: bool) -> dict:
+	readiness = bed.get("operational_readiness") or VACANT
+	service_unit = bed["name"]
+	toolbar = {**_TOOLBAR_EMPTY, "operational_readiness": readiness}
 	if readiness in VACANT_READY and not occupied:
 		if _user_may_start_maintenance_on_bed(service_unit):
 			toolbar["start_maintenance"] = 1
@@ -79,6 +84,44 @@ def get_bed_management_toolbar(service_unit: str) -> dict:
 	elif readiness == BLOCKED and user_may_block_or_unblock_bed(service_unit):
 		toolbar["unblock_bed"] = 1
 	return toolbar
+
+
+def build_bed_management_toolbars(
+	beds: list[dict],
+	*,
+	occupied_service_units: frozenset[str] | None = None,
+) -> dict[str, dict]:
+	"""Toolbar flags for many beds using existing HSU row data (bed board refresh)."""
+	occupied_service_units = occupied_service_units or frozenset()
+	empty = dict(_TOOLBAR_EMPTY)
+	result: dict[str, dict] = {}
+	for bed in beds:
+		name = bed["name"]
+		if not _bed_row_is_inpatient_leaf(bed):
+			result[name] = empty.copy()
+			continue
+		occupied = _is_bed_occupied_for_toolbar(
+			name,
+			occupancy_status=bed.get("occupancy_status"),
+			occupied_service_units=occupied_service_units,
+		)
+		result[name] = _toolbar_for_bed_row(bed, occupied=occupied)
+	return result
+
+
+@frappe.whitelist()
+def get_bed_management_toolbar(service_unit: str) -> dict:
+	"""Desk toolbar flags for HSU bed actions (permlevel-1 safe for ward nurses)."""
+	frappe.has_permission("Healthcare Service Unit", "read", service_unit, throw=True)
+	meta = frappe.db.get_value(
+		"Healthcare Service Unit",
+		service_unit,
+		["name", "inpatient_occupancy", "is_group", "operational_readiness", "occupancy_status"],
+		as_dict=True,
+	)
+	if not meta or not _bed_row_is_inpatient_leaf(meta):
+		return dict(_TOOLBAR_EMPTY)
+	return build_bed_management_toolbars([meta])[service_unit]
 
 
 def user_may_view_block_reason(service_unit: str) -> bool:

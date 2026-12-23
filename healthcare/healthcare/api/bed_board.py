@@ -10,7 +10,7 @@ from frappe.utils import now_datetime, time_diff_in_seconds
 
 from healthcare.healthcare.api.nursing_common import WardScope
 from healthcare.healthcare.bed_management.bed_block import (
-	get_bed_management_toolbar,
+	build_bed_management_toolbars,
 	latest_block_reason,
 	user_may_view_block_reason,
 )
@@ -304,6 +304,19 @@ def get_bed_board(ward: str) -> dict:
 	bed_names = [bed.name for bed in beds]
 	occupancy_map = _occupancy_by_bed(bed_names)
 	reservation_map = _active_reservations_by_bed(bed_names)
+	bed_rows = [
+		{
+			"name": bed.name,
+			"inpatient_occupancy": 1,
+			"is_group": 0,
+			"operational_readiness": bed.operational_readiness,
+			"occupancy_status": bed.occupancy_status,
+		}
+		for bed in beds
+	]
+	toolbar_map = build_bed_management_toolbars(
+		bed_rows, occupied_service_units=frozenset(occupancy_map.keys())
+	)
 	board_rows: list[dict] = []
 
 	for bed in beds:
@@ -320,7 +333,7 @@ def get_bed_board(ward: str) -> dict:
 			"ward_label": bed.get("board_ward_label"),
 			"occupancy": None,
 			"reservation": reservation_map.get(bed.name),
-			"toolbar": get_bed_management_toolbar(bed.name),
+			"toolbar": toolbar_map.get(bed.name, {"start_maintenance": 0, "block_bed": 0, "unblock_bed": 0}),
 			"may_manage_bed_metadata": may_manage_bed_unit_metadata(bed.name),
 		}
 		occ = occupancy_map.get(bed.name)
