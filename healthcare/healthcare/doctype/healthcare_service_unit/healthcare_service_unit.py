@@ -76,6 +76,8 @@ class HealthcareServiceUnit(NestedSet):
 			self.bed_category = ""
 			self.isolation_level = ""
 			self.gender_suitability = ""
+			self.oxygen_available = 0
+			self.ventilator_available = 0
 			self.service_unit_type = ""
 		elif self.service_unit_type != "":
 			service_unit_type = frappe.get_doc("Healthcare Service Unit Type", self.service_unit_type)
@@ -94,6 +96,8 @@ class HealthcareServiceUnit(NestedSet):
 				self.bed_category = ""
 				self.isolation_level = ""
 				self.gender_suitability = ""
+				self.oxygen_available = 0
+				self.ventilator_available = 0
 
 			if service_unit_type.overlap_appointments:
 				self.overlap_appointments = True

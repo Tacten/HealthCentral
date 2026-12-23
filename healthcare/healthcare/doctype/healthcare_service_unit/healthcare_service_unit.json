@@ -168,6 +168,31 @@
    "permlevel": 1
   },
   {
+   "collapsible": 1,
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "fieldname": "bed_equipment_section",
+   "fieldtype": "Section Break",
+   "label": "Bed Equipment"
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "description": "Bed is equipped for supplemental oxygen.",
+   "fieldname": "oxygen_available",
+   "fieldtype": "Check",
+   "label": "Oxygen available",
+   "permlevel": 1
+  },
+  {
+   "default": "0",
+   "depends_on": "eval:doc.inpatient_occupancy == 1",
+   "description": "Bed can support ventilator use.",
+   "fieldname": "ventilator_available",
+   "fieldtype": "Check",
+   "label": "Ventilator available",
+   "permlevel": 1
+  },
+  {
    "depends_on": "eval:doc.inpatient_occupancy == 1",
    "fieldname": "occupancy_status",
    "fieldtype": "Select",

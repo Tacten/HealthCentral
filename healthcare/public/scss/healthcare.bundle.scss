@@ -857,6 +857,11 @@ $nursing-pane-top: 0.85rem;
 	border-color: var(--blue-300);
 }
 
+.bed-attr-pill--equipment {
+	border-color: var(--green-400);
+	font-weight: 600;
+}
+
 .bed-board-actions {
 	display: flex;
 	flex-wrap: wrap;

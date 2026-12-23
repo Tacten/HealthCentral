@@ -6,11 +6,12 @@ End-user oriented notes for the P1/P2 Bed Management desk UX.
 
 Open **Inpatient Bed Board** from the Healthcare workspace.
 
-- Each bed card shows **operational readiness** (colour pill), patient or reservation when permitted, and **attribute pills** (bed category, isolation level, gender suitability).
+- Each bed card shows **operational readiness** (colour pill), patient or reservation when permitted, and **attribute pills** (bed category, isolation level, gender suitability, **O₂** and **Vent** when equipped).
+- Filter to a **single ward** (not “All inpatient beds”). Bed administrators see **Add bed** to create an inpatient Healthcare Service Unit in that ward.
 - **Click a bed card** (not the bed name link) to select it. A toolbar appears for:
   - Start maintenance / block / unblock (same rules as on Healthcare Service Unit)
   - Reserve bed (when reservations are enabled)
-  - Edit bed attributes (administrators and ward nurses with metadata permission)
+  - Edit bed attributes, including oxygen and ventilator flags (administrators and ward nurses with metadata permission)
   - Open the full bed record
 
 Patient **admit and transfer** still start from **Inpatient Record** unless your site adds board shortcuts later.

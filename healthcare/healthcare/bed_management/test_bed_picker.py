@@ -23,6 +23,17 @@ class TestBedPicker(HealthcareTestSuite):
 		self.assertEqual(row["isolation_level"], "Contact")
 		self.assertEqual(row["gender_suitability"], "Female")
 
+	def test_picker_includes_equipment_flags(self):
+		bed = create_beds("_Test Picker Equipment")[0]
+		bed.oxygen_available = 1
+		bed.save()
+
+		patient = self._create_patient("_Test Picker Equipment Patient")
+		data = get_bed_allocation_picker(patient, bed.company, None)
+		row = next(r for r in data["beds"] if r["service_unit"] == bed.name)
+		self.assertTrue(row["oxygen_available"])
+		self.assertFalse(row["ventilator_available"])
+
 	def test_service_unit_type_capacity_lists_allocatable_counts(self):
 		beds = create_beds("_Test Capacity Ward", count=2)
 		company = beds[0].company

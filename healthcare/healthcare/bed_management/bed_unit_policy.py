@@ -17,7 +17,13 @@ from healthcare.healthcare.bed_management.operational_readiness import (
 
 BED_METADATA_ADMIN_ROLES = frozenset({"Healthcare Administrator", "System Manager"})
 
-BED_ATTRIBUTE_FIELDS = ("bed_category", "isolation_level", "gender_suitability")
+BED_ATTRIBUTE_FIELDS = (
+	"bed_category",
+	"isolation_level",
+	"gender_suitability",
+	"oxygen_available",
+	"ventilator_available",
+)
 
 RESERVATION_ACTIVE = "Active"
 
@@ -200,6 +206,8 @@ def update_inpatient_bed_attributes(
 	bed_category: str | None = None,
 	isolation_level: str | None = None,
 	gender_suitability: str | None = None,
+	oxygen_available: int | str | None = None,
+	ventilator_available: int | str | None = None,
 ) -> str:
 	"""Ward-facing API to update permlevel-1 bed metadata from the bed board."""
 	doc = frappe.get_doc("Healthcare Service Unit", service_unit)
@@ -215,6 +223,10 @@ def update_inpatient_bed_attributes(
 		updates["isolation_level"] = isolation_level
 	if gender_suitability is not None:
 		updates["gender_suitability"] = gender_suitability
+	if oxygen_available is not None:
+		updates["oxygen_available"] = int(oxygen_available or 0)
+	if ventilator_available is not None:
+		updates["ventilator_available"] = int(ventilator_available or 0)
 	if not updates:
 		frappe.throw(_("No attributes were provided to update."), title=_("Nothing to save"))
 

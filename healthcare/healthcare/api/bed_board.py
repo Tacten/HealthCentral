@@ -32,6 +32,12 @@ def user_may_pick_any_ward() -> bool:
 	return bool(set(frappe.get_roles()).intersection(BED_BOARD_ADMIN_ROLES))
 
 
+def _user_may_create_inpatient_bed() -> bool:
+	from healthcare.healthcare.bed_management.bed_board_ops import user_may_create_inpatient_bed
+
+	return user_may_create_inpatient_bed()
+
+
 def _assert_board_access() -> None:
 	if set(frappe.get_roles()).intersection(BOARD_ROLES):
 		return
@@ -128,6 +134,8 @@ def _beds_in_ward(ward: str) -> list[dict]:
 			"bed_category",
 			"isolation_level",
 			"gender_suitability",
+			"oxygen_available",
+			"ventilator_available",
 			"bed_unit_deactivated",
 		],
 		order_by="lft asc",
@@ -261,6 +269,7 @@ def get_bed_board_context() -> dict:
 		"may_pick_ward": user_may_pick_any_ward() or not scope.restricted() or len(wards) > 1,
 		"refresh_interval_seconds": 60,
 		"may_manage_bed_metadata": False,
+		"may_create_inpatient_bed": _user_may_create_inpatient_bed(),
 		"bed_reservation_enabled": reservation_enabled,
 	}
 
@@ -341,6 +350,8 @@ def get_bed_board(ward: str) -> dict:
 			"bed_category": bed.get("bed_category") or "General",
 			"isolation_level": bed.get("isolation_level") or "None",
 			"gender_suitability": bed.get("gender_suitability") or "Any",
+			"oxygen_available": bool(bed.get("oxygen_available")),
+			"ventilator_available": bool(bed.get("ventilator_available")),
 			"bed_unit_deactivated": bool(bed.get("bed_unit_deactivated")),
 			"ward": bed.get("board_ward"),
 			"ward_label": bed.get("board_ward_label"),

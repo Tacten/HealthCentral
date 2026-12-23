@@ -101,6 +101,7 @@ class InpatientBedBoard {
 				options: [],
 				change: () => {
 					this.ward = this.ward_control.get_value();
+					this.sync_create_bed_action();
 					this.load_board();
 				},
 			},
@@ -170,7 +171,25 @@ class InpatientBedBoard {
 					() => this.load_board(),
 					this.refresh_interval_ms,
 				);
+				this.sync_create_bed_action();
 			});
+	}
+
+	sync_create_bed_action() {
+		const ward = this.ward || this.ward_control?.get_value();
+		const may_create = this.board_meta?.may_create_inpatient_bed;
+		const ward_specific = ward && ward !== this.allWardsKey;
+		if (may_create && ward_specific) {
+			this.page.set_secondary_action(
+				__("Add bed"),
+				() => {
+					healthcare.bed_board_actions.prompt_add_bed(ward, () => this.load_board());
+				},
+				"add",
+			);
+		} else {
+			this.page.clear_secondary_action();
+		}
 	}
 
 	load_board() {
