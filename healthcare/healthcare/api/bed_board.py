@@ -296,7 +296,7 @@ def _filter_beds_for_board_user(beds: list) -> list:
 	"""Drop inpatient beds the current user cannot read (e.g. sibling beds in a ward)."""
 	filtered: list = []
 	for bed in beds:
-		if has_healthcare_service_unit_permission(bed.name, "read") is False:
+		if has_healthcare_service_unit_permission(bed, "read") is False:
 			continue
 		filtered.append(bed)
 	return filtered
