@@ -183,7 +183,9 @@ class InpatientBedBoard {
 			this.page.set_secondary_action(
 				__("Add bed"),
 				() => {
-					healthcare.bed_board_actions.prompt_add_bed(ward, () => this.load_board());
+					healthcare.bed_board_actions.prompt_add_bed(ward, () =>
+						this.load_board(),
+					);
 				},
 				"add",
 			);

@@ -147,7 +147,9 @@ healthcare.bed_board_actions.open_reservation_form = function (service_unit) {
 
 healthcare.bed_board_actions.prompt_add_bed = function (parent_ward, on_done) {
 	frappe
-		.xcall("healthcare.healthcare.bed_management.bed_board_ops.get_inpatient_service_unit_types")
+		.xcall(
+			"healthcare.healthcare.bed_management.bed_board_ops.get_inpatient_service_unit_types",
+		)
 		.then(types => {
 			const type_options = (types || []).map(row => row.name).join("\n");
 			if (!type_options) {
@@ -192,7 +194,8 @@ healthcare.bed_board_actions.prompt_add_bed = function (parent_ward, on_done) {
 						method: "healthcare.healthcare.bed_management.bed_board_ops.create_inpatient_bed_from_board",
 						args: {
 							parent_ward,
-							healthcare_service_unit_name: values.healthcare_service_unit_name,
+							healthcare_service_unit_name:
+								values.healthcare_service_unit_name,
 							service_unit_type: values.service_unit_type,
 							bed_category: values.bed_category,
 							oxygen_available: values.oxygen_available ? 1 : 0,

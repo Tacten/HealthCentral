@@ -4,16 +4,13 @@ from __future__ import annotations
 
 import frappe
 from frappe import _
-
 from frappe.utils import cint
 
 from healthcare.healthcare.api.nursing_common import WardScope
 from healthcare.healthcare.bed_management.bed_unit_policy import cint_inpatient
 from healthcare.healthcare.bed_management.ward_scope import BED_ADMIN_ROLE
 
-CREATE_INPATIENT_BED_ROLES = frozenset(
-	{"Healthcare Administrator", "System Manager", BED_ADMIN_ROLE}
-)
+CREATE_INPATIENT_BED_ROLES = frozenset({"Healthcare Administrator", "System Manager", BED_ADMIN_ROLE})
 
 
 def user_may_create_inpatient_bed() -> bool:
@@ -82,7 +79,9 @@ def create_inpatient_bed_from_board(
 	if not service_unit_type:
 		frappe.throw(_("Bed type is required."), title=_("Missing bed type"))
 
-	if not cint(frappe.db.get_value("Healthcare Service Unit Type", service_unit_type, "inpatient_occupancy")):
+	if not cint(
+		frappe.db.get_value("Healthcare Service Unit Type", service_unit_type, "inpatient_occupancy")
+	):
 		frappe.throw(
 			_("Service unit type {0} is not an inpatient bed type.").format(frappe.bold(service_unit_type)),
 			title=_("Invalid bed type"),
@@ -106,7 +105,9 @@ def create_inpatient_bed_from_board(
 	doc.insert()
 	if not cint_inpatient(doc):
 		doc.delete(ignore_permissions=True)
-		frappe.throw(_("The selected bed type does not create an inpatient bed."), title=_("Invalid bed type"))
+		frappe.throw(
+			_("The selected bed type does not create an inpatient bed."), title=_("Invalid bed type")
+		)
 
 	return {
 		"service_unit": doc.name,
