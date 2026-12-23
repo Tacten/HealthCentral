@@ -23,6 +23,9 @@
   },
   {
    "role": "System Manager"
+  },
+  {
+   "role": "Bed Management Administrator"
   }
  ],
  "standard": "Yes",

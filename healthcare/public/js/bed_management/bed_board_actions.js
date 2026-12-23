@@ -100,6 +100,18 @@ healthcare.bed_board_actions.prompt_edit_attributes = function (bed, on_done) {
 				options: "Any\nMale\nFemale",
 				default: bed.gender_suitability || "Any",
 			},
+			{
+				fieldname: "oxygen_available",
+				fieldtype: "Check",
+				label: __("Oxygen available"),
+				default: bed.oxygen_available ? 1 : 0,
+			},
+			{
+				fieldname: "ventilator_available",
+				fieldtype: "Check",
+				label: __("Ventilator available"),
+				default: bed.ventilator_available ? 1 : 0,
+			},
 		],
 		values => {
 			frappe.call({
@@ -109,6 +121,8 @@ healthcare.bed_board_actions.prompt_edit_attributes = function (bed, on_done) {
 					bed_category: values.bed_category,
 					isolation_level: values.isolation_level,
 					gender_suitability: values.gender_suitability,
+					oxygen_available: values.oxygen_available ? 1 : 0,
+					ventilator_available: values.ventilator_available ? 1 : 0,
 				},
 				freeze: true,
 				callback() {
@@ -129,4 +143,79 @@ healthcare.bed_board_actions.open_reservation_form = function (service_unit) {
 	frappe.new_doc("Bed Reservation", {
 		service_unit,
 	});
+};
+
+healthcare.bed_board_actions.prompt_add_bed = function (parent_ward, on_done) {
+	frappe
+		.xcall(
+			"healthcare.healthcare.bed_management.bed_board_ops.get_inpatient_service_unit_types",
+		)
+		.then(types => {
+			const type_options = (types || []).map(row => row.name).join("\n");
+			if (!type_options) {
+				frappe.msgprint(__("No inpatient bed types are configured."));
+				return;
+			}
+			frappe.prompt(
+				[
+					{
+						fieldname: "healthcare_service_unit_name",
+						fieldtype: "Data",
+						label: __("Bed name"),
+						reqd: 1,
+					},
+					{
+						fieldname: "service_unit_type",
+						fieldtype: "Select",
+						label: __("Bed type"),
+						options: type_options,
+						reqd: 1,
+					},
+					{
+						fieldname: "bed_category",
+						fieldtype: "Select",
+						label: __("Bed Category"),
+						options: "General\nICU\nIsolation\nStep-down",
+						default: "General",
+					},
+					{
+						fieldname: "oxygen_available",
+						fieldtype: "Check",
+						label: __("Oxygen available"),
+					},
+					{
+						fieldname: "ventilator_available",
+						fieldtype: "Check",
+						label: __("Ventilator available"),
+					},
+				],
+				values => {
+					frappe.call({
+						method: "healthcare.healthcare.bed_management.bed_board_ops.create_inpatient_bed_from_board",
+						args: {
+							parent_ward,
+							healthcare_service_unit_name:
+								values.healthcare_service_unit_name,
+							service_unit_type: values.service_unit_type,
+							bed_category: values.bed_category,
+							oxygen_available: values.oxygen_available ? 1 : 0,
+							ventilator_available: values.ventilator_available ? 1 : 0,
+						},
+						freeze: true,
+						callback(r) {
+							const created = r.message;
+							frappe.show_alert({
+								message: __("Bed {0} created", [
+									frappe.utils.escape_html(created?.label || ""),
+								]),
+								indicator: "green",
+							});
+							on_done?.(created);
+						},
+					});
+				},
+				__("Add Inpatient Bed"),
+				__("Create"),
+			);
+		});
 };

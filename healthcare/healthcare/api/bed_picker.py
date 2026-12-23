@@ -25,6 +25,8 @@ def _bed_row_fields() -> list[str]:
 		"bed_category",
 		"isolation_level",
 		"gender_suitability",
+		"oxygen_available",
+		"ventilator_available",
 		"service_unit_type",
 		"company",
 	]
@@ -47,6 +49,8 @@ def _build_picker_bed_row(bed: dict, *, patient: str | None) -> dict:
 		"bed_category": bed.get("bed_category") or "General",
 		"isolation_level": bed.get("isolation_level") or "None",
 		"gender_suitability": bed.get("gender_suitability") or "Any",
+		"oxygen_available": bool(bed.get("oxygen_available")),
+		"ventilator_available": bool(bed.get("ventilator_available")),
 		"service_unit_type": bed.get("service_unit_type"),
 		"allocatable": allocatable,
 		"occupancy": None,

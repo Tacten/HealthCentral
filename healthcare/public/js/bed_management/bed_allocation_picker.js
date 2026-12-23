@@ -27,6 +27,12 @@ healthcare.bed_allocation_picker.render_attribute_pills = function (bed) {
 	if (gender && gender !== "Any") {
 		pills.push({ label: gender, css: "bed-attr-pill--gender" });
 	}
+	if (bed.oxygen_available) {
+		pills.push({ label: __("O₂"), css: "bed-attr-pill--equipment" });
+	}
+	if (bed.ventilator_available) {
+		pills.push({ label: __("Vent"), css: "bed-attr-pill--equipment" });
+	}
 	if (!pills.length) {
 		return "";
 	}
