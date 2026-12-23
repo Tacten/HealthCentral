@@ -118,3 +118,16 @@ class TestBedBoard(HealthcareTestSuite):
 		ward_names = {row["ward"] for row in data["beds"]}
 		self.assertIn(self.ward, ward_names)
 		self.assertNotIn(OTHER_WARD, ward_names)
+
+	def test_nurse_assigned_one_bed_does_not_see_sibling_beds(self):
+		siblings = create_beds("_Test Bed Board Sibling Scope", count=2)
+		bed_a, bed_b = siblings[0], siblings[1]
+		ward = bed_a.parent_healthcare_service_unit
+		self.assertEqual(ward, bed_b.parent_healthcare_service_unit)
+		add_user_permission("Healthcare Service Unit", bed_a.name, NURSE, ignore_permissions=True)
+		frappe.clear_cache(user=NURSE)
+		frappe.set_user(NURSE)
+		data = get_bed_board(ward)
+		visible = {row["service_unit"] for row in data["beds"]}
+		self.assertIn(bed_a.name, visible)
+		self.assertNotIn(bed_b.name, visible)

@@ -15,6 +15,9 @@ from healthcare.healthcare.bed_management.bed_block import (
 	user_may_view_block_reason,
 )
 from healthcare.healthcare.bed_management.bed_unit_policy import may_manage_bed_unit_metadata
+from healthcare.healthcare.bed_management.inpatient_ward_access import (
+	has_healthcare_service_unit_permission,
+)
 from healthcare.healthcare.bed_management.operational_readiness import BLOCKED, READY, RESERVED, VACANT
 
 # Board pill label when a patient is in the bed but operational readiness was not updated.
@@ -289,6 +292,16 @@ def _beds_for_board(ward: str) -> list[dict]:
 	return beds
 
 
+def _filter_beds_for_board_user(beds: list) -> list:
+	"""Drop inpatient beds the current user cannot read (e.g. sibling beds in a ward)."""
+	filtered: list = []
+	for bed in beds:
+		if has_healthcare_service_unit_permission(bed.name, "read") is False:
+			continue
+		filtered.append(bed)
+	return filtered
+
+
 @frappe.whitelist()
 def get_bed_board(ward: str) -> dict:
 	_assert_board_access()
@@ -300,7 +313,7 @@ def get_bed_board(ward: str) -> dict:
 
 		expire_due_bed_reservations()
 
-	beds = _beds_for_board(ward)
+	beds = _filter_beds_for_board_user(_beds_for_board(ward))
 	bed_names = [bed.name for bed in beds]
 	occupancy_map = _occupancy_by_bed(bed_names)
 	reservation_map = _active_reservations_by_bed(bed_names)

@@ -672,6 +672,9 @@ class InpatientBedBoard {
 			select_from_card(this, event);
 		});
 		grid.find(".bed-board-card").on("keydown", function (event) {
+			if ($(event.target).closest("a").length) {
+				return;
+			}
 			if (event.key !== "Enter" && event.key !== " ") {
 				return;
 			}
